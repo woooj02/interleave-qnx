@@ -1,111 +1,228 @@
 # Interleave
 
-Checkpoint-guided recovery-order testing for QNX 8 applications.
+Find recovery-order failures, reduce their ordering constraints, and replay the
+same contract violation. Interleave targets QNX 8 and provides a Linux process
+backend for local verification.
 
-Interleave explores execution orders that ordinary startup and restart tests can
-miss, checks the resulting data or recovery state, and saves a replayable witness.
-The first cases are a gateway activation race and a reduced S-CORE rollback
-benchmark. [Requirements](docs/requirements.md) define the complete target scope.
+The first cases are a gateway that advertises readiness before initializing its
+forwarding cursor, and a reduced benchmark compiling the unmodified S-CORE
+rollback registry before and after its known fix. The
+[frozen requirements and verification matrix](docs/requirements.md) define scope
+and distinguish implemented source from verified target behavior.
 
-## Current implementation
+## What works now
 
-The host foundation runs **compiled C++ scenarios**, not a Python-only simulation
-of their algorithms. A Python runner explores checkpoint choices with iterative
-preemption bounds, checks a separate publisher ledger, reduces replay constraints,
-and writes a self-contained HTML timeline report.
+The default backend runs compiled applications in **real processes**. The search
+chooses a gateway restart placement and checkpoint order; the runner terminates
+the old gateway with SIGKILL and starts a replacement that reopens retained
+shared memory. The publisher and consumer continue running. A publisher-side
+ledger catches historical data accepted as fresh even when process-alive checks
+remain green.
 
-| Component | Status |
+| Component | Evidence |
 | --- | --- |
-| Host checkpoint scheduler and bounded search | Implemented and tested |
-| Gateway activation defect and atomic initialization repair | Threaded host fixture |
-| S-CORE before/after registry comparison | Unmodified pinned registry source, reduced host harness |
-| Witness replay, constraint reduction, HTML report | Implemented and tested on host |
-| QNX MsgSend/MsgReply probe and toolchain file | Source prepared; native build/run not yet verified |
-| QNX separate-process pipeline, local coordinator, and SSH transport | Pending |
+| Separate-process gateway, retained ring, kill/replacement, and session handshake | Built and exercised on Linux |
+| Search over restart placements and iterative preemption bounds | Both faulty cases require a switch after complete zero-preemption searches |
+| Pinned upstream registry and repaired comparison | Unmodified registry files, reduced harness, checked source/license hashes |
+| Witness reduction, repeated replay, source/checker fingerprints | Exercised through the CLI and tests |
+| Offline timelines, comparison reports, per-trial journals, throughput measurement | Generated from actual observations |
+| Native QNX MsgSend/MsgReceive/MsgReply transport, rcvid_t, control probes, cross-build targets | Source prepared; QNX build/run remains unverified |
+| Persistent SSH transport and versioned target deployment | Implemented; real QNX deployment requires the licensed SDK/image |
 
-The host gateway fixture begins at reattachment after a **modeled** restart.
-It does not kill/restart processes or use target shared memory. Its watermark
-is captured during warm-up; concurrent native handshake edge cases remain to
-be exercised. Restart placement is fixed in this fixture; searching native
-restart actions remains a required milestone. Host passes do not satisfy native
-acceptance requirements. The [verification matrix](docs/requirements.md#verification-matrix)
-maps every requirement to its test or pending evidence.
+**Linux results do not establish QNX execution.** The `qnx-ssh` backend rejects
+a Linux runner. Every report and witness records the execution platform.
 
-## Host quick start
+## Local quick start
 
-Requires Linux, Python 3.10+, a C++17 compiler, CMake, and network access for the
-small pinned upstream source bootstrap. A QNX SDK is not needed for this stage.
+Requires Linux, Python 3.10+, CMake, a C++17 compiler, and network access for the
+small pinned dependency bootstrap. No embedded hardware is required.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -e . pytest
-python tools/fetch_score.py
+env -u PYTHONPATH python -m pip install -e . pytest
+python tools/fetch_dependencies.py
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel 2
-python -m pytest -q
-interleave run campaigns/gateway_faulty.yaml --output runs/gateway-faulty
+env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q
 ```
 
-A discovered failure exits **1**, a complete clean search exits **0**, and an
-inconclusive run or invalid input exits **2**. Failure is expected for the faulty
-campaign. Open `runs/gateway-faulty/report.html` to inspect its timeline.
+Run the complete local workflow, including lifecycle probes, timing samples,
+both faulty/fixed campaigns, 20 replays per witness, and comparison reports:
 
 ```sh
+python tools/validate.py --local --output runs/local-acceptance
+```
+
+Or run each part directly:
+
+```sh
+interleave run campaigns/gateway_faulty.yaml --output runs/gateway-faulty
 interleave replay runs/gateway-faulty/witness.json --runs 20
 interleave run campaigns/gateway_fixed.yaml --output runs/gateway-fixed
-interleave compare runs/gateway-faulty/report.json runs/gateway-fixed/report.json
+interleave compare runs/gateway-faulty/report.json runs/gateway-fixed/report.json --output runs/gateway-comparison
 interleave run campaigns/registry_faulty.yaml --output runs/registry-faulty
 interleave run campaigns/registry_fixed.yaml --output runs/registry-fixed
+interleave benchmark --scenario registry --runs 20 --warmup 3 --output runs/throughput
 ```
 
-Replay defaults to 20 fresh attempts and reports the observed **x/N** for the
-same failure predicate. It writes `replay.json` with every attempt and an offline
-`replay.html` in the witness directory; use `--output DIRECTORY` to choose another
-destination. Timeouts, oracle errors, and other failures remain in the counts.
-Replay exits 0 only if all requested attempts reproduce; otherwise it exits 2.
-`compare` exits 0 when the compatible repaired campaign is bounded clean after a
-faulty result, 1 if the candidate still fails, and 2 for an inconclusive comparison.
-A baseline without a recorded violation makes the comparison inconclusive (2),
-regardless of the candidate result.
+`run` exits **0** for completed bounded clean, **1** for a violation, and **2**
+for inconclusive execution or invalid input. A faulty campaign is expected to
+exit 1. `replay` exits 0 only when all requested fresh attempts reproduce the
+same predicate; a partial or absent reproduction exits 2. `compare` exits 0 for
+a compatible failing baseline followed by bounded clean, 1 if the candidate
+still fails, and 2 for an inconclusive/incompatible comparison. Without a recorded
+baseline violation, `compare` always exits 2.
 
-Each search completes lower bounds
-before advancing; a budget-limited lower bound cannot establish the search gate.
-Reports state actual valid orders and bounds without inventing a total count.
-Constraint reduction may retain the same executed grant count; both are shown.
-Unconstrained grants continue the previous actor while it remains enabled,
-otherwise choosing the lowest enabled actor ID. The versioned policy and the
-origin of each grant are recorded; replay rejects a different policy or build.
+Open `report.html`, `replay.html`, or `comparison.html` in the corresponding
+output directory. `trials.jsonl` retains every search and reduction attempt,
+including rejected candidates. Passing reports include one observed passing
+execution; coverage is listed separately. Missing transport traces are marked
+unavailable rather than assigned invented grant or restart counts.
 
-## Native checkpoint milestone
+## Checkpoint and fault scope
 
-After installing and sourcing a licensed QNX SDP 8 environment, configure:
+The controller enumerates actor choices while preserving program order and
+application dependencies. It counts a preemption only when switching away from
+an actor that can continue. MsgSend/checkpoint waiting is not application
+blocking. Unconstrained grants use `continue_enabled_else_lowest_v1`: continue
+the previous enabled actor, otherwise choose the lowest enabled actor ID.
+
+The gateway's default restart choices are before grant 0 or grant 2; the complete
+placement domain is explored at every bound. Choosing a placement costs no
+preemption. Actor switches around it follow the normal counting rule. Override
+the declared domain explicitly when needed:
+
+```yaml
+schema_version: 1
+scenario: gateway
+variant: faulty
+contract: fresh-only
+faults:
+  restart_placements: [0, 1, 2]
+bounds:
+  max_preemptions: 2
+  max_restarts: 1
+  max_grants: 32
+  max_trials: 500
+  max_seconds: 300
+  trial_timeout: 10
+```
+
+The consumer is a separate observer process. Its synchronous data acknowledgement
+completes one forwarder segment; its internal instructions are not independently
+enumerated. Checkpoint search covers the declared projection, not every kernel
+schedule. A native trace can corroborate an execution without expanding that
+coverage claim.
+
+Publication and boundary capture use the publisher's synchronization domain.
+A sample committed after capture, including during the handshake, is fresh for
+that session. The ledger receives publisher observations directly through the
+control transport, independently of the gateway. The repaired gateway must
+deliver post-boundary data; dropping everything cannot pass.
+
+The older threaded fixture is available with `--backend threaded`. It begins
+after a modeled restart and does not satisfy process-restart requirements.
+
+## QNX 8 target setup
+
+Get a free non-commercial SDK license through [QNX Everywhere](https://www.qnx.com/getqnx),
+accept/deploy it, and install QNX SDP 8.0 using QNX Software Center. Install
+`com.qnx.qnx800.quickstart.qemu` for the official QEMU image. The
+[QNX QEMU guide](https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.target_images/topic/qsti_qemu/getting_started.html)
+documents unpacking the image and launching it with `mkqnximage --run`.
+QEMU 8 is suitable for this terminal workflow; Vulkan is unnecessary.
+
+On Ubuntu 24.04, install QEMU into the project cache without changing system
+packages, or use an existing system installation:
 
 ```sh
-cmake -S . -B build-qnx -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-x86_64.cmake
-cmake --build build-qnx
+python tools/install_qemu.py
+. tools/activate_tools.sh
+qemu-system-x86_64 --version
+interleave doctor
 ```
 
-The current native target is `interleave-checkpoint-probe`. Run it on QNX 8
-x86_64 under QEMU and retain its JSON output with the exact toolchain and OS
-versions. This probe controls two same-process actor threads through actual
-`MsgSend`/`MsgReply`, retains `rcvid_t`, and has bounded control waits. It is not
-yet the separate-process pipeline or native search runner. The toolchain and
-probe are unverified until this target build/run is performed.
+Cross-build with the SDK's **q++ `gcc_ntox86_64` variant**, C++17, for **QNX 8
+x86_64 under QEMU**:
 
-## Development and publication
+```sh
+python tools/build_qnx.py
+# For an SDK installed elsewhere:
+python tools/build_qnx.py --sdk-root /path/to/your/sdk
+```
 
-Original code is MIT licensed, copyright Aryan Neopane. The S-CORE registry keeps
-its Apache-2.0 source/license provenance; see [the benchmark notes](benchmarks/score/README.md).
-The fetched source cache, SDK, environments, builds, and raw run outputs are
-ignored. No private target addresses, credentials, or personal paths belong in
-tracked files. Enable the staged-content check in a local checkout:
+The script detects a sourced SDK, the standard `qnx800` location, or the explicit
+override. It builds both process runners, the C checkpoint probe, and the control
+lifecycle probe. The exact SDK package version, compiler, OS release, and target
+configuration must be recorded with actual native evidence; native results are
+not yet available in this checkout.
+
+Configure an SSH host alias locally for the QEMU guest. Keep addresses, identity
+files, credentials, and license settings outside the repository. Deploy the
+cross-built binaries into a versioned release directory:
+
+```sh
+interleave --build-dir build-qnx --target qnx-target --remote-dir /tmp/interleave deploy
+```
+
+Deployment verifies both runner hashes and their QNX 8 identity. Use the returned
+release directory in the native acceptance command:
+
+```sh
+python tools/validate.py --target qnx-target --remote-dir /tmp/interleave/release-REPLACE_WITH_RETURNED_ID --output runs/native-acceptance
+```
+
+This runs the native lifecycle probes, measures end-to-end trial cost, searches
+both registry revisions and the gateway, rechecks reduction candidates, repeats
+witnesses, and writes comparisons. The host sends one complete manifest per
+trial over a persistent SSH session. Every checkpoint decision happens locally
+on the target. Python and an SFTP server are not required on QNX.
+
+To retain native trace corroboration after a QNX witness exists:
+
+```sh
+python tools/capture_trace.py runs/native-acceptance/gateway-faulty/witness.json --target qnx-target --remote-dir /tmp/interleave/release-REPLACE_WITH_RETURNED_ID --output runs/native-trace
+```
+
+This uses QNX [tracelogger](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/t/tracelogger.html)
+in wide mode with a bounded duration and file size. It requires root access and
+an instrumented kernel. The capture is marked uncorrelated until its events are
+checked against trial/process/receive-ID evidence. Tracing can affect timing;
+neither a captured session nor a successful replay establishes exhaustive
+coverage. Native capture is prepared but remains unverified here.
+
+## QNX implementation to inspect
+
+- `native/process/protocol.hpp`: `Client::exchange` uses timed `MsgSend`;
+  `Server::receive` uses `MsgReceive`; `Server::reply` uses `MsgReply`. Receive
+  handles retain full-width `rcvid_t`. Control channels omit `_NTO_CHF_UNBLOCK`.
+- `native/process/runner.cpp`: actor/trial/incarnation/occurrence validation,
+  scheduling, actual process restart, source-authorized observations, and both
+  registry variants.
+- `native/process/state.hpp`: `shm_open`/`mmap` ring reattachment, process-shared
+  synchronization, ownership, and abort cleanup.
+- `native/process/control_probe.cpp`: actual timeout, late-reply rejection,
+  stale-grant rejection, channel abort, and coordinator-process death probes.
+- `cmake/qnx-x86_64.cmake`: QNX SDK compiler selection and x86_64 target variant.
+
+The gateway defect is deliberately introduced and report-inspired. It is not
+claimed as a newly found upstream QNX bug. The registry comparison reproduces a
+known S-CORE fix using its original files and a reduced executor/log harness;
+see [benchmark provenance](benchmarks/score/README.md).
+
+## Publication
+
+Original code is MIT licensed, copyright Aryan Neopane. Fetched S-CORE files keep
+their Apache-2.0 licenses/notices, and nlohmann/json keeps its MIT license. Exact
+revisions and SHA256 values are recorded in `benchmarks/score/manifest.json` and
+`third_party/json.json`; bootstrap executes no upstream scripts.
+
+The repository remains private during development. SDK files, environments,
+downloaded packages, builds, credentials, and raw run artifacts are ignored.
+Check staged content before committing:
 
 ```sh
 git config core.hooksPath .githooks
 python tools/check_publication.py
 ```
-
-The publication check detects common accidental leaks; review source and history
-before changing repository visibility. Never commit SDK binaries or credentials.
-

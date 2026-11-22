@@ -69,6 +69,7 @@ def test_replay_preserves_oracle_error_as_inconclusive():
 @pytest.mark.parametrize("field,value,message", [
     ("runner_sha256", "0" * 64, "fingerprint"),
     ("completion_policy", "unrecognized_v1", "completion policy"),
+    ("checker_sha256", "0" * 64, "checker"),
 ])
 def test_replay_rejects_changed_runner_or_policy_before_execution(field, value, message):
     data = copy.deepcopy(witness())

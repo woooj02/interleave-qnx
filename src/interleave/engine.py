@@ -1,7 +1,7 @@
 """Stateless prefix exploration of real compiled scenario executions."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 from pathlib import Path
@@ -20,10 +20,29 @@ class Campaign:
     max_trials: int = 500
     max_seconds: float = 300
     trial_timeout: float = 10
+    max_restarts: int | None = None
+    restart_placements: tuple[int, ...] | None = None
+    contract: str | None = None
 
     def __post_init__(self):
         if self.scenario not in {"gateway", "registry"} or self.variant not in {"faulty", "fixed"}:
             raise ValueError("Unsupported scenario or variant")
+        default_contract = "fresh-only" if self.scenario == "gateway" else "rollback-complete"
+        if self.contract is None:
+            object.__setattr__(self, "contract", default_contract)
+        elif self.contract != default_contract:
+            raise ValueError("Unsupported scenario contract")
+        if self.max_restarts is None:
+            object.__setattr__(self, "max_restarts", int(self.scenario == "gateway"))
+        if type(self.max_restarts) is not int or self.max_restarts not in {0, 1} or (self.scenario == "registry" and self.max_restarts):
+            raise ValueError("Unsupported restart count")
+        if self.restart_placements is not None:
+            if (self.scenario != "gateway" or not self.max_restarts or
+                    not isinstance(self.restart_placements, (list, tuple)) or not self.restart_placements or
+                    any(type(x) is not int or x not in {0, 1, 2} for x in self.restart_placements) or
+                    len(set(self.restart_placements)) != len(self.restart_placements)):
+                raise ValueError("Unsupported restart placement domain")
+            object.__setattr__(self, "restart_placements", tuple(sorted(self.restart_placements)))
         limits = [(self.max_preemptions, 0, 2), (self.max_grants, 1, 1000),
                   (self.max_trials, 1, 100000)]
         if any(type(x) is not int or not lo <= x <= hi for x, lo, hi in limits):
@@ -36,17 +55,21 @@ class Campaign:
     def from_dict(cls, value: dict) -> "Campaign":
         if not isinstance(value, dict):
             raise ValueError("Campaign must be an object")
-        if value.get("schema_version") != 1:
+        if type(value.get("schema_version")) is not int or value["schema_version"] != 1:
             raise ValueError("Expected schema_version: 1")
-        allowed = {"schema_version", "scenario", "variant", "bounds"}
+        allowed = {"schema_version", "scenario", "variant", "bounds", "contract", "faults"}
         if set(value) - allowed:
             raise ValueError("Unknown campaign fields")
         bounds = value.get("bounds", {})
         if not isinstance(bounds, dict) or set(bounds) - {
-            "max_preemptions", "max_grants", "max_trials", "max_seconds", "trial_timeout"
+            "max_preemptions", "max_grants", "max_trials", "max_seconds", "trial_timeout", "max_restarts"
         }:
             raise ValueError("Unknown or malformed bounds")
-        return cls(scenario=value["scenario"], variant=value["variant"], **bounds)
+        faults = value.get("faults", {})
+        if not isinstance(faults, dict) or set(faults) - {"restart_placements"}:
+            raise ValueError("Unknown or malformed faults")
+        return cls(scenario=value["scenario"], variant=value["variant"], contract=value.get("contract"),
+                   restart_placements=faults.get("restart_placements"), **bounds)
 
 
 class LocalBackend:
@@ -67,6 +90,8 @@ class LocalBackend:
         return hashlib.sha256(self.binary(campaign).read_bytes()).hexdigest()
 
     def run(self, campaign: Campaign, bound: int, constraints: dict[int, int]) -> dict:
+        if campaign.restart_placements is not None or campaign.max_restarts != int(campaign.scenario == "gateway"):
+            raise ValueError("The threaded fixture does not support fault placement; select the process backend")
         actors = 3 if campaign.scenario == "gateway" else 2
         if type(bound) is not int or not 0 <= bound <= campaign.max_preemptions:
             raise ValueError("Replay bound exceeds the declared campaign")
@@ -91,7 +116,8 @@ class LocalBackend:
             return {"schema_version": 1, "platform": "host-threaded", "scenario": campaign.scenario,
                     "variant": campaign.variant, "status": "trial_timeout", "decisions": [],
                     "observations": {}, "duration_seconds": time.perf_counter() - start,
-                    "runner_sha256": runner_sha256, "completion_policy": self.completion_policy}
+                    "runner_sha256": runner_sha256, "completion_policy": self.completion_policy,
+                    "trace_available": False, "restarts": None}
         if run.returncode:
             raise ValueError("Compiled trial runner failed; inspect the build or scenario arguments")
         trial = json.loads(run.stdout)
@@ -104,55 +130,103 @@ class LocalBackend:
         return trial
 
 
-def explore(campaign: Campaign, backend: LocalBackend) -> dict:
+def run_trial(backend, campaign: Campaign, bound: int, constraints: dict[int, int], restart_at=None) -> dict:
+    if restart_at is None:
+        return backend.run(campaign, bound, constraints)
+    return backend.run(campaign, bound, constraints, restart_at=restart_at)
+
+
+def evaluate(trial: dict) -> list[dict]:
+    try:
+        return violations(trial)
+    except ValueError as error:
+        trial["execution_status"] = trial["status"]
+        trial["status"] = "oracle_error"
+        trial["oracle_error"] = str(error)
+        return []
+
+
+def checker_fingerprint() -> str:
+    return hashlib.sha256(Path(__file__).with_name("contracts.py").read_bytes()).hexdigest()
+
+
+def make_witness(result: dict) -> dict:
+    failure, reduction = result["failure"], result["reduction"]
+    witness = {"schema_version": 1, "campaign": reduction["campaign"], "bound": failure["bound"],
+               "constraints": reduction["constraints"], "failure_rule": reduction["failure_rule"],
+               "platform": result["platform"], "completion_policy": result["completion_policy"],
+               "runner_sha256": failure["trial"]["runner_sha256"], "checker_sha256": checker_fingerprint()}
+    if reduction.get("restart_at") is not None:
+        witness["restart_at"] = reduction["restart_at"]
+    if "source_manifest" in result:
+        witness["source_manifest"] = result["source_manifest"]
+    return witness
+
+
+def explore(campaign: Campaign, backend, record_trial=None) -> dict:
     started = time.monotonic()
-    report = {"schema_version": 1, "platform": "host-threaded", "scenario": campaign.scenario,
+    placements = tuple(backend.fault_choices(campaign)) if hasattr(backend, "fault_choices") else (None,)
+    report = {"schema_version": 1, "platform": backend.platform, "scenario": campaign.scenario,
               "variant": campaign.variant, "status": "inconclusive", "total_trials": 0,
               "bounds": campaign.__dict__, "levels": [], "failure": None,
-              "completion_policy": backend.completion_policy}
+              "completion_policy": backend.completion_policy,
+              "fault_search": bool(getattr(backend, "supports_fault_search", False)),
+              "fault_placement_domain": list(placements), "checker_sha256": checker_fingerprint()}
     for bound in range(campaign.max_preemptions + 1):
-        stack: list[tuple[int, ...]] = [()]
         level = {"preemption_bound": bound, "status": "running", "trials": 0,
-                 "valid_orders": 0}
+                 "valid_orders": 0, "placements": []}
         report["levels"].append(level)
-        while stack:
-            if report["total_trials"] >= campaign.max_trials or time.monotonic() - started >= campaign.max_seconds:
-                level["status"] = "budget_exhausted"
-                return report
-            prefix = stack.pop()
-            constraints = dict(enumerate(prefix))
-            trial = backend.run(campaign, bound, constraints)
-            report["total_trials"] += 1
-            level["trials"] += 1
-            if trial["status"] != "complete":
-                level["status"] = trial["status"]
-                report["inconclusive_trial"] = trial
-                return report
-            level["valid_orders"] += 1
-            issues = violations(trial)
-            if issues:
-                level["status"] = "failure_found"
-                lower_clean = all(x["status"] == "complete" for x in report["levels"][:-1])
-                report["status"] = "failure"
-                report["search_necessity_gate"] = lower_clean and bound > 0
-                report["failure"] = {"trial_number": report["total_trials"], "bound": bound,
-                                     "violations": issues, "trial": trial,
-                                     "constraints": {i: d["actor"] for i, d in enumerate(trial["decisions"])}}
-                return report
-            decisions = trial["decisions"]
-            path = tuple(d["actor"] for d in decisions)
-            # Branch only beyond the supplied prefix. Earlier alternatives were
-            # already queued by its parent; each path is explored once per bound.
-            for i in range(len(decisions) - 1, len(prefix) - 1, -1):
-                for actor in reversed(decisions[i]["choices"]):
-                    if actor != path[i]:
-                        stack.append(path[:i] + (actor,))
+        for placement in placements:
+            scope = {"restart_at": placement, "trials": 0, "valid_orders": 0, "status": "running"}
+            level["placements"].append(scope)
+            stack: list[tuple[int, ...]] = [()]
+            while stack:
+                if report["total_trials"] >= campaign.max_trials or time.monotonic() - started >= campaign.max_seconds:
+                    scope["status"] = level["status"] = "budget_exhausted"
+                    return report
+                prefix = stack.pop()
+                trial = run_trial(backend, campaign, bound, dict(enumerate(prefix)), placement)
+                report["total_trials"] += 1
+                level["trials"] += 1
+                scope["trials"] += 1
+                for key in ("source_manifest", "target", "control_transport", "restart_kind", "consumer_execution"):
+                    if key in trial:
+                        report[key] = trial[key]
+                issues = evaluate(trial)
+                if record_trial:
+                    record_trial({"phase": "search", "trial_number": report["total_trials"], "bound": bound,
+                                  "restart_at": placement, "constraints": dict(enumerate(prefix)), "trial": trial})
+                if trial["status"] != "complete":
+                    scope["status"] = level["status"] = trial["status"]
+                    report["inconclusive_trial"] = trial
+                    return report
+                level["valid_orders"] += 1
+                scope["valid_orders"] += 1
+                if not issues and "sample_passing_trial" not in report:
+                    report["sample_passing_trial"] = trial
+                if issues:
+                    scope["status"] = level["status"] = "failure_found"
+                    lower_clean = all(x["status"] == "complete" for x in report["levels"][:-1])
+                    report["status"] = "failure"
+                    report["search_necessity_gate"] = lower_clean and bound > 0
+                    report["failure"] = {"trial_number": report["total_trials"], "bound": bound,
+                                         "restart_at": placement, "violations": issues, "trial": trial,
+                                         "constraints": {i: d["actor"] for i, d in enumerate(trial["decisions"])}}
+                    return report
+                decisions = trial["decisions"]
+                path = tuple(d["actor"] for d in decisions)
+                # Only branch beyond the supplied prefix; its parent queued the rest.
+                for i in range(len(decisions) - 1, len(prefix) - 1, -1):
+                    for actor in reversed(decisions[i]["choices"]):
+                        if actor != path[i]:
+                            stack.append(path[:i] + (actor,))
+            scope["status"] = "complete"
         level["status"] = "complete"
     report["status"] = "clean_within_bounds"
     return report
 
 
-def reduce_failure(campaign: Campaign, backend: LocalBackend, failure: dict) -> dict:
+def reduce_failure(campaign: Campaign, backend, failure: dict, record_trial=None) -> dict:
     original = {int(i): a for i, a in failure["constraints"].items()}
     current = dict(original)
     retained = failure["trial"]
@@ -161,6 +235,7 @@ def reduce_failure(campaign: Campaign, backend: LocalBackend, failure: dict) -> 
     changed = True
     budget_exhausted = False
     deadline = time.monotonic() + campaign.max_seconds
+    restart_at = failure.get("restart_at")
     while changed and rechecked < campaign.max_trials and time.monotonic() < deadline:
         changed = False
         for index in sorted(current):
@@ -168,22 +243,46 @@ def reduce_failure(campaign: Campaign, backend: LocalBackend, failure: dict) -> 
                 budget_exhausted = True
                 break
             candidate = {i: a for i, a in current.items() if i != index}
-            trial = backend.run(campaign, failure["bound"], candidate)
+            trial = run_trial(backend, campaign, failure["bound"], candidate, restart_at)
             rechecked += 1
-            if trial["status"] == "complete" and wanted in {v["rule"] for v in violations(trial)}:
+            observed = evaluate(trial)
+            accepted = trial["status"] == "complete" and wanted in {v["rule"] for v in observed}
+            if record_trial:
+                record_trial({"phase": "reduce_constraint", "bound": failure["bound"], "restart_at": restart_at,
+                              "constraints": candidate, "removed_index": index, "accepted": accepted, "trial": trial})
+            if accepted:
                 current, retained, changed = candidate, trial, True
     if changed and (rechecked >= campaign.max_trials or time.monotonic() >= deadline):
         budget_exhausted = True
-    return {"status": "reduced" if len(current) < len(original) else "no_verified_reduction",
+    fault_rechecked = 0
+    fault_removed = False
+    if (getattr(backend, "supports_fault_search", False) and campaign.max_restarts
+            and rechecked < campaign.max_trials and time.monotonic() < deadline):
+        no_restart = replace(campaign, max_restarts=0, restart_placements=None)
+        trial = run_trial(backend, no_restart, failure["bound"], current, 0)
+        rechecked += 1
+        fault_rechecked += 1
+        observed = evaluate(trial)
+        accepted = trial["status"] == "complete" and wanted in {v["rule"] for v in observed}
+        if record_trial:
+            record_trial({"phase": "reduce_fault", "bound": failure["bound"], "restart_at": 0,
+                          "constraints": current, "max_restarts": 0, "accepted": accepted, "trial": trial})
+        if accepted:
+            campaign, retained, restart_at = no_restart, trial, 0
+            fault_removed = True
+    reduced = len(current) < len(original) or retained["restarts"] < failure["trial"]["restarts"]
+    return {"status": "reduced" if reduced else "no_verified_reduction",
             "before": {"executed_grants": len(failure["trial"]["decisions"]),
                        "constraints": len(original), "restarts": failure["trial"]["restarts"]},
             "after": {"executed_grants": len(retained["decisions"]),
                       "constraints": len(current), "restarts": retained["restarts"]},
             "candidates_rechecked": rechecked, "constraints": current, "trial": retained,
-            "failure_rule": wanted, "minimality": "budget_limited" if budget_exhausted else "one_constraint_at_a_time"}
+            "fault_candidates_rechecked": fault_rechecked, "campaign": campaign.__dict__, "restart_at": restart_at,
+            "failure_rule": wanted, "minimality": "not_rechecked_after_fault_removal" if fault_removed else
+            "budget_limited" if budget_exhausted else "one_constraint_at_a_time"}
 
 
-def replay_witness(witness: dict, backend: LocalBackend, runs: int = 20) -> dict:
+def replay_witness(witness: dict, backend, runs: int = 20) -> dict:
     """Measure the same predicate across fresh executions of one witness."""
     if type(runs) is not int or not 1 <= runs <= 10000:
         raise ValueError("Replay runs must be an integer between 1 and 10000")
@@ -192,6 +291,8 @@ def replay_witness(witness: dict, backend: LocalBackend, runs: int = 20) -> dict
         raise ValueError("Unsupported witness schema or platform")
     if witness.get("completion_policy") != backend.completion_policy:
         raise ValueError("Witness completion policy differs from this adapter; regenerate the witness")
+    if witness.get("checker_sha256", checker_fingerprint()) != checker_fingerprint():
+        raise ValueError("Witness contract checker differs from this version")
     campaign = Campaign(**witness["campaign"])
     if witness.get("runner_sha256") != backend.fingerprint(campaign):
         raise ValueError("Witness runner fingerprint differs from this build")
@@ -211,19 +312,18 @@ def replay_witness(witness: dict, backend: LocalBackend, runs: int = 20) -> dict
               "requested_runs": runs, "attempted_runs": 0, "completed_runs": 0,
               "reproduced_runs": 0, "nonreproducing_runs": 0, "inconclusive_runs": 0,
               "trials": []}
+    result["restart_at"] = witness.get("restart_at")
+    if "source_manifest" in witness:
+        result["source_manifest"] = witness["source_manifest"]
     for attempt in range(1, runs + 1):
-        trial = backend.run(campaign, witness["bound"], constraints)
+        trial = run_trial(backend, campaign, witness["bound"], constraints, witness.get("restart_at"))
         if trial.get("runner_sha256") != witness["runner_sha256"]:
             raise ValueError("Witness runner fingerprint changed during replay")
         if trial.get("completion_policy") != backend.completion_policy or trial.get("platform") != backend.platform:
             raise ValueError("Replay adapter identity changed")
-        try:
-            observed = violations(trial)
-        except ValueError as error:
-            trial["execution_status"] = trial["status"]
-            trial["status"] = "oracle_error"
-            trial["oracle_error"] = str(error)
-            observed = []
+        if "source_manifest" in witness and trial.get("source_manifest") != witness["source_manifest"]:
+            raise ValueError("Witness source manifest differs from this build")
+        observed = evaluate(trial)
         reproduced = trial["status"] == "complete" and wanted in {v["rule"] for v in observed}
         result["attempted_runs"] += 1
         result["completed_runs"] += trial["status"] == "complete"

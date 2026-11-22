@@ -146,3 +146,33 @@ def test_timeout_retains_replay_identity(backend, monkeypatch):
     assert trial["runner_sha256"] == backend.fingerprint(campaign)
     assert trial["completion_policy"] == backend.completion_policy
 
+
+@pytest.mark.parametrize("change", [
+    {"schema_version": True}, {"faults": {"typo": [0]}},
+    {"faults": {"restart_placements": [0, 0]}}, {"faults": {"restart_placements": [True]}},
+    {"bounds": {"max_restarts": 2}}, {"contract": "arbitrary-assumption"},
+])
+def test_campaign_rejects_unsupported_faults_and_contracts(change):
+    value = {"schema_version": 1, "scenario": "gateway", "variant": "faulty"} | change
+    with pytest.raises(ValueError):
+        Campaign.from_dict(value)
+
+
+def test_contract_classifies_each_session_against_publisher_capture():
+    publications = [{"source_instance": 7, "sequence": i, "value": i * 10} for i in (9, 10, 11, 12)]
+    boundaries = [{"gateway_session": 1, "source_instance": 7, "sequence": 9},
+                  {"gateway_session": 2, "source_instance": 7, "sequence": 11}]
+    trial = {"status": "complete", "scenario": "gateway", "observations": {
+        "publications": publications, "publisher_boundaries": boundaries, "publisher_boundary": boundaries[1],
+        "consumer_samples": [{"gateway_session": 1, "source_instance": 7, "sequence": 10, "value": 100},
+                             {"gateway_session": 2, "source_instance": 7, "sequence": 12, "value": 120}]}}
+    assert violations(trial) == []
+    trial["observations"]["consumer_samples"].append(
+        {"gateway_session": 2, "source_instance": 7, "sequence": 11, "value": 110})
+    issues = violations(trial)
+    assert len(issues) == 1 and issues[0]["rule"] == "freshness"
+    assert issues[0]["gateway_session"] == 2
+    trial["observations"]["publications"].append({"source_instance": 7, "sequence": 12, "value": 999})
+    with pytest.raises(ValueError, match="Conflicting publisher"):
+        violations(trial)
+

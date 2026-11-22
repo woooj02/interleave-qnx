@@ -9,12 +9,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_cli_discovers_writes_replays_and_checks_fingerprint(tmp_path, capsys):
-    prefix = ["--build-dir", str(ROOT / "build")]
+    prefix = ["--build-dir", str(ROOT / "build"), "--backend", "threaded"]
     result = main(prefix + ["run", str(ROOT / "campaigns/gateway_faulty.yaml"), "--output", str(tmp_path)])
     assert result == 1
     summary = json.loads(capsys.readouterr().out)
     assert summary["first_failing_bound"] == 1
     assert summary["search_necessity_gate"]
+    journal = [json.loads(line) for line in (tmp_path / "trials.jsonl").read_text().splitlines()]
+    assert sum(event["phase"] == "search" for event in journal) == summary["trials"]
+    assert any(event["phase"] == "reduce_constraint" and event["accepted"] for event in journal)
     html = (tmp_path / "report.html").read_text()
     assert "Verified reduction" in html
     assert "modeled restart" in html
@@ -56,8 +59,10 @@ def test_cli_clean_inconclusive_and_comparison_exit_codes(tmp_path, capsys):
     campaign.write_text("schema_version: 1\nscenario: registry\nvariant: fixed\nbounds:\n  max_trials: 1\n")
     assert main(prefix + ["run", str(campaign), "--output", str(limited)]) == 2
     capsys.readouterr()
-    assert main(["compare", str(faulty / "report.json"), str(fixed / "report.json")]) == 0
+    assert main(["compare", str(faulty / "report.json"), str(fixed / "report.json"),
+                 "--output", str(tmp_path / "comparison")]) == 0
     assert json.loads(capsys.readouterr().out)["repair_confirmed_within_bounds"]
+    assert "Repair confirmed within the declared bounds" in (tmp_path / "comparison/comparison.html").read_text()
     assert main(["compare", str(faulty / "report.json"), str(faulty / "report.json")]) == 1
     assert not json.loads(capsys.readouterr().out)["repair_confirmed_within_bounds"]
     assert main(["compare", str(fixed / "report.json"), str(fixed / "report.json")]) == 2

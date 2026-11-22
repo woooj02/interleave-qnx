@@ -7,8 +7,10 @@ import sys
 
 import yaml
 
-from .engine import Campaign, LocalBackend, explore, reduce_failure, replay_witness
-from .report import write_report, write_replay_report
+from .engine import Campaign, LocalBackend, explore, reduce_failure, replay_witness, make_witness
+from .report import write_report, write_replay_report, write_comparison
+from .process_backend import ProcessBackend
+from .operations import benchmark, doctor, deploy
 
 
 def load_campaign(path: Path) -> Campaign:
@@ -18,6 +20,9 @@ def load_campaign(path: Path) -> Campaign:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="interleave")
     parser.add_argument("--build-dir", type=Path, default=Path("build"))
+    parser.add_argument("--backend", choices=["threaded", "process", "qnx-ssh"])
+    parser.add_argument("--target", help="Host alias in your local SSH configuration")
+    parser.add_argument("--remote-dir", help="Absolute target directory containing the runner binaries")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="Search compiled scenario checkpoint orders")
     run.add_argument("campaign", type=Path)
@@ -29,22 +34,58 @@ def main(argv=None) -> int:
     compare = commands.add_parser("compare", help="Compare compatible raw campaign reports")
     compare.add_argument("before", type=Path)
     compare.add_argument("after", type=Path)
+    compare.add_argument("--output", type=Path, help="Save a self-contained before/after report")
+    commands.add_parser("doctor", help="Check the local SDK, build tools, and QEMU without printing private paths")
+    commands.add_parser("deploy", help="Deploy verified QNX build outputs to a versioned directory")
+    measure = commands.add_parser("benchmark", help="Measure reset, trial execution, and collection")
+    measure.add_argument("--scenario", choices=["registry", "gateway"], default="registry")
+    measure.add_argument("--runs", type=int, default=20)
+    measure.add_argument("--warmup", type=int, default=3)
+    measure.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
+    backend = None
     try:
-        backend = LocalBackend(args.build_dir)
+        if args.command == "doctor":
+            result = doctor()
+            print(json.dumps(result, indent=2))
+            return 0 if result["native_prerequisites_ready"] else 2
+        if args.command == "deploy":
+            print(json.dumps(deploy(args.build_dir, args.target, args.remote_dir)))
+            return 0
+        witness = json.loads(args.witness.read_text()) if args.command == "replay" else None
+        selected = args.backend
+        if selected is None:
+            if args.target:
+                selected = "qnx-ssh"
+            elif witness:
+                selected = {"qnx": "qnx-ssh", "posix-process": "process", "host-threaded": "threaded"}.get(witness.get("platform"))
+                if selected is None:
+                    raise ValueError("Unsupported witness platform")
+            else:
+                selected = "process" if args.command in {"run", "benchmark"} else "threaded"
+        if selected == "qnx-ssh" and not args.target:
+            raise ValueError("The QNX backend requires --target and --remote-dir")
+        if selected != "qnx-ssh" and (args.target or args.remote_dir):
+            raise ValueError("SSH options require the qnx-ssh backend")
+        backend = (LocalBackend(args.build_dir) if selected == "threaded" else
+                   ProcessBackend(args.build_dir, target=args.target, remote_dir=args.remote_dir))
+        if args.command == "benchmark":
+            result = benchmark(backend, args.scenario, args.runs, args.warmup, args.output)
+            print(json.dumps({key: value for key, value in result.items() if key != "trials"}))
+            return 0 if not result["inconclusive_runs"] else 2
         if args.command == "run":
             campaign = load_campaign(args.campaign)
-            result = explore(campaign, backend)
+            args.output.mkdir(parents=True, exist_ok=True)
+            with (args.output / "trials.jsonl").open("w") as journal:
+                def record_trial(event):
+                    journal.write(json.dumps(event) + "\n")
+                    journal.flush()
+                result = explore(campaign, backend, record_trial)
+                if result["failure"]:
+                    result["reduction"] = reduce_failure(campaign, backend, result["failure"], record_trial)
+            result["trial_journal"] = "trials.jsonl"
             if result["failure"]:
-                result["reduction"] = reduce_failure(campaign, backend, result["failure"])
-                witness = {"schema_version": 1, "campaign": campaign.__dict__,
-                           "bound": result["failure"]["bound"],
-                           "constraints": result["reduction"]["constraints"],
-                           "failure_rule": result["reduction"]["failure_rule"],
-                           "platform": result["platform"],
-                           "completion_policy": result["completion_policy"],
-                           "runner_sha256": result["failure"]["trial"]["runner_sha256"]}
-                args.output.mkdir(parents=True, exist_ok=True)
+                witness = make_witness(result)
                 (args.output / "witness.json").write_text(json.dumps(witness, indent=2) + "\n")
             write_report(args.output, result)
             print(json.dumps({"status": result["status"], "platform": result["platform"],
@@ -54,7 +95,6 @@ def main(argv=None) -> int:
                               "levels": result["levels"]}))
             return 1 if result["status"] == "failure" else 0 if result["status"] == "clean_within_bounds" else 2
         if args.command == "replay":
-            witness = json.loads(args.witness.read_text())
             result = replay_witness(witness, backend, args.runs)
             write_replay_report(args.output or args.witness.parent, result)
             print(json.dumps({key: value for key, value in result.items() if key != "trials"}))
@@ -64,20 +104,28 @@ def main(argv=None) -> int:
         old_bounds = {k: v for k, v in old["bounds"].items() if k != "variant"}
         new_bounds = {k: v for k, v in new["bounds"].items() if k != "variant"}
         if (old_bounds != new_bounds or old["platform"] != new["platform"]
-                or old["completion_policy"] != new["completion_policy"]):
-            raise ValueError("Comparison requires matching scenario, bounds, platform, and completion policy")
+                or old["completion_policy"] != new["completion_policy"]
+                or old.get("checker_sha256") != new.get("checker_sha256")
+                or old.get("fault_placement_domain") != new.get("fault_placement_domain")):
+            raise ValueError("Comparison requires matching scenario, bounds, platform, completion policy, and contract checker")
         baseline_failure = old.get("failure")
         baseline_has_violation = (old["status"] == "failure" and isinstance(baseline_failure, dict)
                                   and bool(baseline_failure.get("violations")))
         repaired = baseline_has_violation and new["status"] == "clean_within_bounds"
-        print(json.dumps({"scenario": old["scenario"], "platform": old["platform"],
-                          "before": old["status"], "after": new["status"],
-                          "baseline_contains_violation": baseline_has_violation,
-                          "repair_confirmed_within_bounds": repaired}))
+        summary = {"scenario": old["scenario"], "platform": old["platform"],
+                   "before": old["status"], "after": new["status"],
+                   "baseline_contains_violation": baseline_has_violation,
+                   "repair_confirmed_within_bounds": repaired}
+        if args.output:
+            write_comparison(args.output, old, new, summary)
+        print(json.dumps(summary))
         if not baseline_has_violation:
             return 2
         return 0 if repaired else 1 if new["status"] == "failure" else 2
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
         print(f"interleave: {error}", file=sys.stderr)
         return 2
+    finally:
+        if hasattr(backend, "close"):
+            backend.close()
 

@@ -17,6 +17,14 @@ runs/
 *.pfx
 CMakeUserPresets.json
 qnx-sdk/
+/qnx800/
+/qnxsoftwarecenter/
+/.qnx/
+/qsti/
+*.lic
+*.img
+*.qcow2
+*.iso
 *.core
 *.kev
 *.log
