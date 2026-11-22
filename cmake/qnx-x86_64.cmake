@@ -1,0 +1,10 @@
+set(CMAKE_SYSTEM_NAME QNX)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+if(NOT DEFINED ENV{QNX_HOST} OR NOT DEFINED ENV{QNX_TARGET})
+    message(FATAL_ERROR "Source the licensed QNX SDP environment before configuring")
+endif()
+set(CMAKE_C_COMPILER "$ENV{QNX_HOST}/usr/bin/qcc")
+set(CMAKE_CXX_COMPILER "$ENV{QNX_HOST}/usr/bin/q++")
+set(CMAKE_C_COMPILER_TARGET gcc_ntox86_64)
+set(CMAKE_CXX_COMPILER_TARGET gcc_ntox86_64)
+

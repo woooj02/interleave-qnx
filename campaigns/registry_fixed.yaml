@@ -1,0 +1,10 @@
+schema_version: 1
+scenario: registry
+variant: fixed
+bounds:
+  max_preemptions: 2
+  max_grants: 32
+  max_trials: 500
+  max_seconds: 300
+  trial_timeout: 10
+
