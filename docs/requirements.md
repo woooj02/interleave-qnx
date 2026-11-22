@@ -217,46 +217,46 @@ optional dynamic interception, and optional AI explanation are later additions.
 
 ## Verification matrix
 
-Status refers to evidence currently available, not completion of the requirement
-on QNX. Paths below exist unless explicitly marked as a pending artifact. Raw
-campaign/replay artifacts are generated under ignored `runs/`, not committed.
+Status describes the evidence below, not completion of every requirement on QNX.
+Raw campaign/replay/trace artifacts are generated under ignored `runs/`, not
+committed. Paths below exist unless explicitly marked as pending artifacts.
 
-Evidence as of commit [35c96209844867818f05e8750069168a1377d530](https://github.com/woooj02/interleave-qnx/commit/35c96209844867818f05e8750069168a1377d530),
+Evidence as of commit [af9df1f3ce6ff2d115e94d2f2bb5b9a37884d0e3](https://github.com/woooj02/interleave-qnx/commit/af9df1f3ce6ff2d115e94d2f2bb5b9a37884d0e3),
 22 November 2026. Update the hash and date whenever a status changes, using the
 code revision against which the relevant checks were rerun.
 
 | Requirement | Verified by | Current acceptance state |
 | --- | --- | --- |
-| REQ-001 | `tests/test_engine.py::test_campaign_rejects_unknown_or_invalid_options`; `Campaign.from_dict` | Partial: supported fields are strict; selectable contracts and restart bounds remain pending. |
-| REQ-002 | `native/qnx/checkpoint.h`; `native/qnx/checkpoint_probe.c`; pending native identity/width trace | Partial: native types prepared; incarnation/occurrence acceptance unverified. |
-| REQ-003 | `tests/test_engine.py::test_freshness_is_strict_and_payload_oracle_is_separate`; pending concurrent publisher-capture trace | Partial: host classification tested; atomic native handshake edge cases pending. |
-| REQ-004 | `tests/test_engine.py::test_missing_publisher_boundary_record_is_an_oracle_error`; `src/interleave/contracts.py` | Partial: publisher-side host ledger tested; native direct collection pending. |
-| REQ-005 | `tests/test_engine.py::test_freshness_is_strict_and_payload_oracle_is_separate`; `test_repaired_compiled_case_passes_complete_declared_search` | Host verified, native progress pending. |
-| REQ-010 | `tests/test_engine.py::test_search_finds_failure_only_after_complete_zero_bound`; raw `report.json` decisions | Host checkpoint search verified; native fault actions pending. |
-| REQ-011 | `native/qnx/checkpoint.c::interleave_checkpoint`; `native/qnx/checkpoint_probe.c`; pending native abort/timeout test outputs | Source only; target control and failure paths unverified. |
-| REQ-012 | `tests/test_engine.py::test_registry_coverage_matches_independent_combinatorial_count`; per-decision `preemptions` | Host verified against independent order enumeration. |
-| REQ-013 | `tests/test_engine.py::test_budget_exhaustion_does_not_establish_a_clean_lower_bound`; `test_depth_limit_is_inconclusive_not_contract_success`; pending native fault-decision trace | Partial: host bounds tested; restart placement search not implemented. |
-| REQ-014 | `tests/test_engine.py::test_search_finds_failure_only_after_complete_zero_bound`; `report.json` → `search_necessity_gate`, `levels` | Host gate verified for both cases; native gate pending. |
-| REQ-015 | `tests/test_engine.py::test_registry_coverage_matches_independent_combinatorial_count`; budget/depth tests; `report.json` → `levels` | Host counts and incomplete results tested; native/fault coverage pending. |
-| REQ-016 | Pending milestone-4 SSH manifest/result capture and transport test | Not implemented. |
-| REQ-017 | `LocalBackend.run` starts a fresh compiled process; `tests/test_engine.py::test_invalid_schedule_is_not_a_clean_execution`; pending native death/abort evidence | Partial: host reset/error paths; native incarnation isolation pending. |
-| REQ-018 | `tests/test_engine.py::test_completion_policy_has_stable_recorded_orders`; `tests/test_replay.py::test_replay_rejects_changed_runner_or_policy_before_execution` | Host completion policy, per-grant origin, and replay compatibility tested; native pending. |
-| REQ-020 | `native/host/trial.cpp::gateway_case`; gateway parameter of `test_search_finds_failure_only_after_complete_zero_bound` | Host activation race verified after a modeled restart; native searched restart pending. |
-| REQ-021 | Gateway parameter of `tests/test_engine.py::test_repaired_compiled_case_passes_complete_declared_search` | Host repair/progress verified; native synchronized initialization pending. |
-| REQ-022 | `benchmarks/score/manifest.json`; `tools/fetch_score.py --check`; CMake hash gate; registry search tests | Unmodified pinned files compiled/tested on host; native work is REQ-023. |
-| REQ-023 | Pending q++ build logs, QNX registry campaign, witness, replay x/N, and repaired comparison | Native build/search/replay not verified. |
-| REQ-024 | Pending separate-process QNX pipeline source and run evidence | Not implemented. |
-| REQ-030 | `tests/test_cli.py::test_cli_discovers_writes_replays_and_checks_fingerprint`; `tests/test_replay.py`; `replay.json` → counts and `trials` | Host repeated replay/fingerprint/policy verified; complete source provenance and native fault witness pending. |
-| REQ-031 | `tests/test_engine.py::test_reduction_keeps_real_grant_counts_and_reproduces`; `report.json` → `reduction` | Host constraint reduction verified; native/fault-action reduction pending. |
-| REQ-032 | `tests/test_cli.py::test_cli_clean_inconclusive_and_comparison_exit_codes`; repaired case tests | Host campaign comparison verified; native comparison pending. |
-| REQ-033 | `tests/test_cli.py`; generated `report.html` and `replay.html` | Host commands, exit codes, and report content tested; native integration pending. |
-| REQ-034 | `tests/test_cli.py::test_cli_discovers_writes_replays_and_checks_fingerprint`; `tests/test_replay.py::test_replay_rate_counts_other_failures_clean_runs_and_timeouts`; raw replay observations | Host per-attempt evidence retained; native trace corroboration pending. |
-| REQ-035 | Pending November 23 native throughput artifact with durations, quantiles, timeout count, and configuration | Not measured; no native throughput claimed. |
-| REQ-036 | Pending final video reviewed against discovered native witness and repaired campaign | Not produced. |
-| REQ-040 | `tools/check_publication.py` and staged hook; Git author/committer audit | Source checks and authorship audited; repeat at public release. |
-| REQ-041 | Top-level `LICENSE`; upstream manifest/licenses/notices; `tools/fetch_score.py --check` | Original MIT and pinned upstream provenance present. |
-| REQ-042 | README implementation table; host platform fields; this matrix | Host/native status explicit; update only with new evidence. |
-| REQ-043 | GitHub metadata confirms creation on November 22, 2026 and detected MIT license; pending submission description, public repository/video URLs, video duration, and clean-checkout native reproduction | Creation/license verified; release acceptance pending; repository remains private. |
+| REQ-001 | `tests/test_engine.py::test_campaign_rejects_unsupported_faults_and_contracts`; `Campaign.from_dict` | Scenario contracts, restart bounds/domains, and strict campaign input verified on Linux; native execution pending. |
+| REQ-002 | `native/process/protocol.hpp`; `native/process/runner.cpp`; `tests/test_process_backend.py::test_process_search_gate_and_source_provenance` | Trial/incarnation/occurrence and receive-handle records verified on Linux. Native rcvid_t width is guarded in source; QNX execution pending. |
+| REQ-003 | `tests/test_engine.py::test_contract_classifies_each_session_against_publisher_capture`; gateway process observations | Atomic publisher capture and commit-during-handshake case exercised on Linux; QNX handshake acceptance pending. |
+| REQ-004 | `tests/test_engine.py::test_missing_publisher_boundary_record_is_an_oracle_error`; direct publisher observation handling in `native/process/runner.cpp` | Publisher-owned IPC evidence and conflicting/missing-record checks verified on Linux; native collection pending. |
+| REQ-005 | `tests/test_engine.py::test_freshness_is_strict_and_payload_oracle_is_separate`; `tests/test_process_backend.py::test_process_repairs_complete_bounded_campaign` | Safety and fresh-data progress checked in Linux process campaigns; native progress pending. |
+| REQ-010 | `tests/test_process_backend.py::test_process_search_gate_and_source_provenance`; generated `trials.jsonl` | Actual process actor/fault search and complete attempt journals verified on Linux; native discovery pending. |
+| REQ-011 | `native/process/protocol.hpp`; `native/process/control_probe.cpp`; `tests/test_process_backend.py::test_control_lifecycle_probe_exercises_real_ipc` | Timeout, stale-grant, late-reply, abort, and coordinator-death probes pass using Unix IPC. MsgSend/MsgReply behavior remains unverified on QNX. |
+| REQ-012 | `tests/test_engine.py::test_registry_coverage_matches_independent_combinatorial_count`; process registry campaign and per-decision `preemptions` | Host order counts agree with independent registry enumeration; QNX counts pending. |
+| REQ-013 | `tests/test_process_backend.py::test_fault_domain_must_finish_before_a_higher_bound`; `test_no_restart_control_is_clean`; executed `fault_decisions` | Real SIGKILL/replacement placement search and separate bounds verified on Linux; native placement search pending. |
+| REQ-014 | `tests/test_process_backend.py::test_process_search_gate_and_source_provenance`; `report.json` fields `levels` and `search_necessity_gate` | Both Linux process cases complete k=0 and first fail at k=1. Native gates not yet established. |
+| REQ-015 | `tests/test_cli.py::test_cli_discovers_writes_replays_and_checks_fingerprint`; fault-domain/budget tests; `trials.jsonl` | Completed orders, placement scopes, budgets, incomplete traces, and reduction attempts retained; native coverage pending. |
+| REQ-016 | `src/interleave/process_backend.py`; `tests/test_process_backend.py::test_bad_manifest_does_not_poison_persistent_session`; `test_abort_cleanup_leaves_service_usable` | Whole-trial local framing and persistent session reuse verified. SSH implementation prepared; actual QNX SSH execution pending. |
+| REQ-017 | `tests/test_process_backend.py::test_abort_cleanup_leaves_service_usable`; `test_transport_loss_keeps_unknown_counts_inconclusive`; lifecycle probe | Fresh worker state, shared-memory cleanup, session recovery, and unknown-trace handling verified on Linux; native isolation pending. |
+| REQ-018 | `tests/test_engine.py::test_completion_policy_has_stable_recorded_orders`; replay policy compatibility tests; native controller source | Completion policy/version, grant origins, and replay guards verified on host; native execution pending. |
+| REQ-020 | Gateway parameter of `tests/test_process_backend.py::test_process_search_gate_and_source_provenance`; `native/process/runner.cpp` | Activation race found after a real Linux gateway termination/replacement with retained memory. Native counterpart prepared, not executed. |
+| REQ-021 | Gateway parameter of `tests/test_process_backend.py::test_process_repairs_complete_bounded_campaign`; passing trial observations | Linux process repair accepts fresh samples and passes the declared bounded campaign; QNX comparison pending. |
+| REQ-022 | `benchmarks/score/manifest.json`; `tools/fetch_dependencies.py --check`; both compiled registry harnesses | Unmodified pinned faulty/repaired files and licenses verified and exercised on Linux; native acceptance is REQ-023. |
+| REQ-023 | `CMakeLists.txt`; `tools/build_qnx.py`; `tools/validate.py`; pending native build/campaign artifacts | Both QNX registry build targets and native validation workflow prepared. Licensed SDK unavailable; no native build/search/replay claim. |
+| REQ-024 | `native/process/state.hpp`; `native/process/runner.cpp`; Linux process campaign observations | Separate publisher/gateway/consumer processes, retained shared memory, and actual replacement verified on Linux. QNX branch remains unbuilt/unrun. |
+| REQ-030 | `tests/test_process_backend.py::test_process_reduction_rechecks_fault_and_replays`; `tests/test_replay.py`; witness/source/checker fingerprints | Linux witnesses carry source provenance, chosen fault placement, policy, and observed x/N. Both required witnesses reproduce 20/20; native replay pending. |
+| REQ-031 | `tests/test_process_backend.py::test_process_reduction_rechecks_fault_and_replays`; generated reduction journal and before/after counts | Constraint and fault-removal candidates rechecked on Linux; executed counts reported separately. Native reduction pending. |
+| REQ-032 | `tests/test_cli.py::test_cli_clean_inconclusive_and_comparison_exit_codes`; generated `comparison.html` and `comparison.json` | Compatible Linux repaired comparisons verified, including the missing-baseline rule; native comparison pending. |
+| REQ-033 | `tests/test_cli.py`; `tests/test_process_backend.py::test_process_cli_report_replay_benchmark_and_deployment_guard`; generated HTML reports | Default process CLI, replay, comparison, journals, deployment guard, and report contents tested; native integration pending. |
+| REQ-034 | Per-trial journals/replay observations; full-width receive-handle source; `tools/capture_trace.py` | Linux raw evidence retained. Native capture helper rejects host witnesses and marks correlation unverified; QNX kernel capture/correlation pending. |
+| REQ-035 | `src/interleave/operations.py::benchmark`; `tools/validate.py`; ignored `throughput/benchmark.json` | Linux reset/execution/collection timing samples generated. Required QNX throughput and VM calibration remain unmeasured. |
+| REQ-036 | Generated failure/replay/comparison reports; pending final native demonstration video | Local functioning workflow available for review. Final native video not produced. |
+| REQ-040 | `tools/check_publication.py`; staged hook; author/committer and history audits; ignored SDK/image/tool/run directories | Source and metadata publication checks pass. Authorship uses Aryan Neopane and the GitHub noreply address; repeat audit at public release. |
+| REQ-041 | Top-level `LICENSE`; upstream/JSON manifests; `tools/fetch_dependencies.py --check`; deployment license handling | Original MIT and pinned upstream Apache-2.0/MIT provenance preserved; dependency bootstrap executes no upstream scripts. |
+| REQ-042 | README implementation table; platform/ABI guards; `tests/test_process_backend.py::test_ssh_mode_cannot_label_a_linux_runner_as_qnx` | Linux execution, prepared QNX source, and unverified native milestones are explicit. Linux runner is rejected as QNX evidence. |
+| REQ-043 | GitHub creation/MIT metadata; README build/toolchain/API map; pending public repository/video and native clean-checkout evidence | Creation/license verified; reproducible instructions and QNX file map present. Submission release acceptance pending; repository remains private. |
 
 ## Evidence motivating the cases
 
