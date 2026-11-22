@@ -1,6 +1,10 @@
 # Interleave requirements
 
-Status: implementation baseline, 22 November 2026. Author: Aryan Neopane.
+Status: frozen implementation baseline, 22 November 2026. Author: Aryan Neopane.
+
+Requirements, scope, and milestones are frozen. Only the verification matrix
+section is maintained as implementation evidence changes; reopen other sections
+only at the user's explicit request.
 
 ## Purpose and user
 
@@ -52,7 +56,20 @@ contracts are deferred; they are not implied by the word "contract" below.
   actors, checkpoint names, and the scheduling decisions actually executed.
 - **REQ-011 Native control:** on QNX, actor threads block in `MsgSend` to a local
   coordinator. The coordinator retains `rcvid_t` and grants progress with
-  `MsgReply`. Test timeout, stale actor, coordinator-death, and abort behavior.
+  `MsgReply`. Control channels omit `_NTO_CHF_UNBLOCK`. Arm monotonic SEND and
+  REPLY timeouts with `TimerTimeout` and SIGEV_UNBLOCK (a NULL notify argument).
+  On expiry, the kernel releases the sender and `MsgSend` fails with `ETIMEDOUT`;
+  the actor must stop rather than execute an ungranted segment. A timeout or a
+  later `MsgReply` failure, including `ESRCH`, makes the trial inconclusive and
+  triggers abort/cleanup. Never retry a retired receive ID. Bind each pending
+  `rcvid_t` record to its trial, actor, incarnation, and checkpoint occurrence;
+  retire it on reply, timeout, abort, or actor death, and never carry it into a
+  replacement actor. Identity comes from the tagged request, not the numeric
+  receive ID alone. Test timeout, stale actor, coordinator-death, and abort
+  behavior on the target. This policy follows the QNX references for
+  [ChannelCreate](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html),
+  [TimerTimeout](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/timertimeout.html),
+  and [MsgReply](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html).
 - **REQ-012 Preemption:** count switching away from an actor that can continue
   under application semantics. Switching from a finished actor or an actor on a
   declared application dependency is nonpreempting. Checkpoint-induced waiting
@@ -63,9 +80,10 @@ contracts are deferred; they are not implied by the word "contract" below.
   gateway campaign, fault actions (including restart placement) are search
   decisions recorded in the trace, not fixed scenario steps. Declare eligible
   placement checkpoints, enumerate their alternatives, and use the same placement
-  domain at every k and for both variants. A fault label does not exempt an actor
-  switch from REQ-012. A fixture that starts after a modeled restart does not
-  satisfy this part of the requirement.
+  domain at every k and for both variants. Fault placement choices do not consume
+  the preemption budget; actor switches around them are charged according to
+  REQ-012. A fixture that starts after a modeled restart does not satisfy this
+  part of the requirement.
 - **REQ-014 Search necessity:** both required faulty cases must pass the normal
   baseline and their complete bounded k = 0 search. The first failure must be
   discovered at k = 1 or 2. A claim of first failure at 2 requires completion of
@@ -136,6 +154,8 @@ contracts are deferred; they are not implied by the word "contract" below.
   attempts reproduce the expected predicate, and 2 otherwise. `compare` exits 0
   for a compatible faulty-to-bounded-clean comparison, 1 if the candidate still
   violates a contract, and 2 for inconclusive or incompatible comparisons.
+  `compare` exits 2 if the baseline report contains no recorded violation,
+  regardless of the candidate result; this rule takes precedence over exit 1.
 - **REQ-034 Evidence:** preserve raw observations and target trace references.
   A kernel trace corroborates an execution; it does not establish exhaustive
   coverage or unchanged production timing. Include the measured replay x/N from
@@ -200,6 +220,10 @@ optional dynamic interception, and optional AI explanation are later additions.
 Status refers to evidence currently available, not completion of the requirement
 on QNX. Paths below exist unless explicitly marked as a pending artifact. Raw
 campaign/replay artifacts are generated under ignored `runs/`, not committed.
+
+Evidence as of commit [35c96209844867818f05e8750069168a1377d530](https://github.com/woooj02/interleave-qnx/commit/35c96209844867818f05e8750069168a1377d530),
+22 November 2026. Update the hash and date whenever a status changes, using the
+code revision against which the relevant checks were rerun.
 
 | Requirement | Verified by | Current acceptance state |
 | --- | --- | --- |
