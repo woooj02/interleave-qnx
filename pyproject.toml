@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "interleave-qnx"
+version = "0.1.0"
+description = "Checkpoint-guided recovery-order testing for QNX applications"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+authors = [{name = "Aryan Neopane"}]
+dependencies = ["PyYAML>=6.0"]
+
+[project.scripts]
+interleave = "interleave.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
