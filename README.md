@@ -66,6 +66,8 @@ destination. Timeouts, oracle errors, and other failures remain in the counts.
 Replay exits 0 only if all requested attempts reproduce; otherwise it exits 2.
 `compare` exits 0 when the compatible repaired campaign is bounded clean after a
 faulty result, 1 if the candidate still fails, and 2 for an inconclusive comparison.
+A baseline without a recorded violation makes the comparison inconclusive (2),
+regardless of the candidate result.
 
 Each search completes lower bounds
 before advancing; a budget-limited lower bound cannot establish the search gate.

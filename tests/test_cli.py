@@ -61,7 +61,15 @@ def test_cli_clean_inconclusive_and_comparison_exit_codes(tmp_path, capsys):
     assert main(["compare", str(faulty / "report.json"), str(faulty / "report.json")]) == 1
     assert not json.loads(capsys.readouterr().out)["repair_confirmed_within_bounds"]
     assert main(["compare", str(fixed / "report.json"), str(fixed / "report.json")]) == 2
-    capsys.readouterr()
+    assert not json.loads(capsys.readouterr().out)["baseline_contains_violation"]
+    assert main(["compare", str(fixed / "report.json"), str(faulty / "report.json")]) == 2
+    assert not json.loads(capsys.readouterr().out)["baseline_contains_violation"]
+    unwitnessed = json.loads((faulty / "report.json").read_text())
+    unwitnessed["failure"]["violations"] = []
+    unwitnessed_path = tmp_path / "unwitnessed.json"
+    unwitnessed_path.write_text(json.dumps(unwitnessed))
+    assert main(["compare", str(unwitnessed_path), str(faulty / "report.json")]) == 2
+    assert not json.loads(capsys.readouterr().out)["baseline_contains_violation"]
     assert main(["compare", str(faulty / "report.json"), str(limited / "report.json")]) == 2
     assert "matching" in capsys.readouterr().err
 

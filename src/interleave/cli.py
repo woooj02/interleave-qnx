@@ -66,10 +66,16 @@ def main(argv=None) -> int:
         if (old_bounds != new_bounds or old["platform"] != new["platform"]
                 or old["completion_policy"] != new["completion_policy"]):
             raise ValueError("Comparison requires matching scenario, bounds, platform, and completion policy")
-        repaired = old["status"] == "failure" and new["status"] == "clean_within_bounds"
+        baseline_failure = old.get("failure")
+        baseline_has_violation = (old["status"] == "failure" and isinstance(baseline_failure, dict)
+                                  and bool(baseline_failure.get("violations")))
+        repaired = baseline_has_violation and new["status"] == "clean_within_bounds"
         print(json.dumps({"scenario": old["scenario"], "platform": old["platform"],
                           "before": old["status"], "after": new["status"],
+                          "baseline_contains_violation": baseline_has_violation,
                           "repair_confirmed_within_bounds": repaired}))
+        if not baseline_has_violation:
+            return 2
         return 0 if repaired else 1 if new["status"] == "failure" else 2
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
         print(f"interleave: {error}", file=sys.stderr)
