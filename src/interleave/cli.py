@@ -7,9 +7,8 @@ import sys
 
 import yaml
 
-from .contracts import violations
-from .engine import Campaign, LocalBackend, explore, reduce_failure
-from .report import write_report
+from .engine import Campaign, LocalBackend, explore, reduce_failure, replay_witness
+from .report import write_report, write_replay_report
 
 
 def load_campaign(path: Path) -> Campaign:
@@ -25,6 +24,8 @@ def main(argv=None) -> int:
     run.add_argument("--output", type=Path, required=True)
     replay = commands.add_parser("replay", help="Recheck a generated witness")
     replay.add_argument("witness", type=Path)
+    replay.add_argument("--runs", type=int, default=20, help="Fresh replay attempts (default: 20)")
+    replay.add_argument("--output", type=Path, help="Report directory (default: witness directory)")
     compare = commands.add_parser("compare", help="Compare compatible raw campaign reports")
     compare.add_argument("before", type=Path)
     compare.add_argument("after", type=Path)
@@ -41,6 +42,7 @@ def main(argv=None) -> int:
                            "constraints": result["reduction"]["constraints"],
                            "failure_rule": result["reduction"]["failure_rule"],
                            "platform": result["platform"],
+                           "completion_policy": result["completion_policy"],
                            "runner_sha256": result["failure"]["trial"]["runner_sha256"]}
                 args.output.mkdir(parents=True, exist_ok=True)
                 (args.output / "witness.json").write_text(json.dumps(witness, indent=2) + "\n")
@@ -53,31 +55,22 @@ def main(argv=None) -> int:
             return 1 if result["status"] == "failure" else 0 if result["status"] == "clean_within_bounds" else 2
         if args.command == "replay":
             witness = json.loads(args.witness.read_text())
-            if witness.get("schema_version") != 1 or witness.get("platform") != "host-threaded":
-                raise ValueError("Unsupported witness schema or platform")
-            campaign = Campaign(**witness["campaign"])
-            trial = backend.run(campaign, witness["bound"],
-                                {int(i): actor for i, actor in witness["constraints"].items()})
-            if witness.get("runner_sha256") != trial.get("runner_sha256"):
-                raise ValueError("Witness runner fingerprint differs from this build")
-            observed = violations(trial)
-            reproduced = (trial["status"] == "complete"
-                          and witness["failure_rule"] in {v["rule"] for v in observed})
-            print(json.dumps({"reproduced": reproduced, "platform": trial["platform"],
-                              "status": trial["status"], "violations": observed,
-                              "executed_grants": len(trial["decisions"])}))
-            return 0 if reproduced else 2
+            result = replay_witness(witness, backend, args.runs)
+            write_replay_report(args.output or args.witness.parent, result)
+            print(json.dumps({key: value for key, value in result.items() if key != "trials"}))
+            return 0 if result["reproduced"] else 2
         old = json.loads(args.before.read_text())
         new = json.loads(args.after.read_text())
         old_bounds = {k: v for k, v in old["bounds"].items() if k != "variant"}
         new_bounds = {k: v for k, v in new["bounds"].items() if k != "variant"}
-        if old_bounds != new_bounds or old["platform"] != new["platform"]:
-            raise ValueError("Comparison requires matching scenario, bounds, and platform")
+        if (old_bounds != new_bounds or old["platform"] != new["platform"]
+                or old["completion_policy"] != new["completion_policy"]):
+            raise ValueError("Comparison requires matching scenario, bounds, platform, and completion policy")
+        repaired = old["status"] == "failure" and new["status"] == "clean_within_bounds"
         print(json.dumps({"scenario": old["scenario"], "platform": old["platform"],
                           "before": old["status"], "after": new["status"],
-                          "repair_confirmed_within_bounds": old["status"] == "failure"
-                          and new["status"] == "clean_within_bounds"}))
-        return 0
+                          "repair_confirmed_within_bounds": repaired}))
+        return 0 if repaired else 1 if new["status"] == "failure" else 2
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
         print(f"interleave: {error}", file=sys.stderr)
         return 2

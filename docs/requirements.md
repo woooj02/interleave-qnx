@@ -16,6 +16,12 @@ benchmark compiling pinned S-CORE registry source. General C++ verification,
 whole-kernel replay, hardware control, and full LoLa integration are outside
 the initial required scope.
 
+The initial built-in contracts cover gateway payload identity, fresh-only history
+and fresh-data progress, plus registry preparation and recovery completion.
+Gateway readiness is a synchronization precondition. Configurable notification
+deadlines, alternative history policies, and general old-resource cleanup
+contracts are deferred; they are not implied by the word "contract" below.
+
 ## Requirements
 
 ### Inputs and trust boundaries
@@ -53,7 +59,13 @@ the initial required scope.
   does not itself make the application actor blocked.
 - **REQ-013 Bounds:** explore k = 0, then 1, then 2 by default. Keep checkpoint
   depth, restart count, trial count, and wall time as separate limits. Two is a
-  configurable starting bound, not a completeness guarantee.
+  configurable starting bound, not a completeness guarantee. In the final native
+  gateway campaign, fault actions (including restart placement) are search
+  decisions recorded in the trace, not fixed scenario steps. Declare eligible
+  placement checkpoints, enumerate their alternatives, and use the same placement
+  domain at every k and for both variants. A fault label does not exempt an actor
+  switch from REQ-012. A fixture that starts after a modeled restart does not
+  satisfy this part of the requirement.
 - **REQ-014 Search necessity:** both required faulty cases must pass the normal
   baseline and their complete bounded k = 0 search. The first failure must be
   discovered at k = 1 or 2. A claim of first failure at 2 requires completion of
@@ -61,13 +73,20 @@ the initial required scope.
 - **REQ-015 Honesty:** report complete lower-bound searches, incomplete searches,
   attempted trials, valid completed orders, and first failing trial separately.
   Print a total denominator only when established for the declared scenario.
-- **REQ-016 Local execution:** eventually send an entire trial manifest over a
-  persistent SSH transport. The target coordinator executes its decision prefix
+- **REQ-016 Local execution:** by milestone 4, send an entire trial manifest over
+  a persistent SSH transport. The target coordinator executes its decision prefix
   and completion policy locally and returns observations as a batch. Do not put
   one host network round trip on each checkpoint.
 - **REQ-017 Isolation:** reset process/scenario state between trials; never reuse
   a dead actor's pending control request for its replacement. A controller stall,
   unsupported block, or invalid schedule is inconclusive rather than a clean run.
+- **REQ-018 Completion policy:** after the decision prefix, and at any grant not
+  covered by a sparse replay constraint, use the deterministic policy
+  `continue_enabled_else_lowest_v1`: continue the previous actor if it remains
+  application-enabled; otherwise choose the lowest enabled actor ID. Do not add
+  a switch to finish an unconstrained suffix. Record the policy version and
+  whether each grant came from a constraint or the completion policy. Persist
+  the policy in witnesses and reports; reject incompatible replay policies.
 
 ### Required cases
 
@@ -81,7 +100,7 @@ the initial required scope.
   publisher boundary and preserve source metadata. A new gateway identity must
   not relabel a retained slot as fresh.
 - **REQ-022 External benchmark:** compile unmodified registry files from S-CORE
-  before revision `6fa4cceaa6bfc2ff981362eea8d59b12aab10b11` and repaired revision
+  at the faulty revision `6fa4cceaa6bfc2ff981362eea8d59b12aab10b11` and the repaired revision
   `5b1901a90eff7ede68a7358bbcdcdd60b40e2ca2`. Preserve hashes and licenses. Explicitly
   label the service-ID/assertion adapters and reduced transaction-log/executor
   harness; this is not the full LoLa runtime or a newly discovered upstream bug.
@@ -96,7 +115,13 @@ the initial required scope.
 
 - **REQ-030 Witness:** persist a versioned replay file with scenario, variant,
   bounds, actor choices/constraints, expected failure predicate, source manifest,
-  and observed execution platform. Invalid replay constraints fail explicitly.
+  observed execution platform, runner fingerprint, and completion policy. Invalid
+  replay constraints fail explicitly. Replay N fresh trials (default 20), using
+  the same failure predicate, and report x/N together with requested, attempted,
+  completed, nonreproducing, and inconclusive counts. A different violation does
+  not reproduce the witness. Keep timeouts and oracle errors in the attempted
+  denominator; retain each attempt's observations. A replay rate is an observation
+  about these attempts, not a promise of production determinism.
 - **REQ-031 Reduction:** remove constraints/fault actions only after rerunning
   the candidate and observing the same failure predicate. Report executed grant,
   constraint, and restart counts before and after. Unconstrained grants still
@@ -106,9 +131,15 @@ the initial required scope.
 - **REQ-033 Interface:** provide `run`, `replay`, and comparison commands, plus a
   self-contained HTML report with actor lanes, the violated rule, instance and
   sequence evidence, actual reduction counts, and before/after outcomes.
+  `run` exits 0 for a completed bounded clean search, 1 for a violation, and 2 for
+  inconclusive execution or invalid input. `replay` exits 0 only when all N
+  attempts reproduce the expected predicate, and 2 otherwise. `compare` exits 0
+  for a compatible faulty-to-bounded-clean comparison, 1 if the candidate still
+  violates a contract, and 2 for inconclusive or incompatible comparisons.
 - **REQ-034 Evidence:** preserve raw observations and target trace references.
   A kernel trace corroborates an execution; it does not establish exhaustive
-  coverage or unchanged production timing.
+  coverage or unchanged production timing. Include the measured replay x/N from
+  REQ-030 and per-attempt evidence in any claimed reproduction result.
 - **REQ-035 Performance:** measure end-to-end native trial cost early, including
   reset and collection, and retain count, p50, p95, timeout rate, and configuration.
   Calibrate the search budget from observations rather than an assumed rate.
@@ -126,6 +157,22 @@ the initial required scope.
 - **REQ-042 Status:** documentation distinguishes host execution, native source
   prepared but untested, and verified target results. Do not infer QNX execution
   from source presence or a Linux test pass.
+- **REQ-043 Submission acceptance:** by submission, provide a public repository
+  with all required source, assets, and reproducible instructions, and an MIT
+  license for original code detected in GitHub's About panel. This project's
+  repository is created during the November 2–December 15, 2026 submission period;
+  that is our provenance choice, not a claim that existing projects are ineligible.
+  Instructions state the verified QNX SDP 8.0 version, x86_64 QEMU target, and
+  exact q++ variant/commands. Select **Developer Tooling & Host Tools**. The
+  description identifies the implemented QNX-specific paths, functions, and
+  outputs: checkpoint `MsgSend`, coordinator `MsgReceive`/`MsgReply`, full-width
+  `rcvid_t`, and the shared-memory pipeline, with matching target evidence. Do not
+  list pending components as demonstrated. Supply a public YouTube video shorter
+  than 3:00 showing the functioning intended target. Use no third-party music;
+  other third-party trademarks or copyrighted material require permission.
+  Repository visibility remains private during development; this is a submission
+  gate, not an instruction to publish now. See the [official rules](https://qnx.devpost.com/rules)
+  and [QNX evidence instructions](https://qnx.devpost.com/).
 
 ## Acceptance milestones
 
@@ -133,21 +180,66 @@ the initial required scope.
    both faulty orders at k = 1 or 2, and confirms the repaired variants.
 2. Witness replay and reduction preserve the violation without inventing smaller
    execution counts; a report explains the observed sequence and contract.
-3. A native checkpoint probe builds/runs on QNX and validates control/abort rules.
-4. Both external registry revisions execute and are searched on QNX.
+3. A native checkpoint probe builds/runs on QNX and validates control/abort rules;
+   measure an initial end-to-end native trial, including reset and collection.
+4. Both external registry revisions execute and are searched on QNX, with the
+   complete-trial SSH transport required by REQ-016.
 5. The separate-process native pipeline reproduces the gateway defect and repair.
 6. A fresh checkout reproduces documented results with stated prerequisites;
    target evidence and the final demonstration satisfy the requirements above.
 
 Milestones 1–2 are host foundations. Milestones 3–5 remain native acceptance work
-until target execution is recorded. The stale COIDDEATH scenario, full LoLa,
+until target execution is recorded. **Milestone 3 and the initial native registry
+trial run in parallel with 1–2**, with setup/probe work on November 22–23 and
+initial throughput measurement on November 23; host completion must not delay
+this dependency. The stale COIDDEATH scenario, full LoLa,
 optional dynamic interception, and optional AI explanation are later additions.
+
+## Verification matrix
+
+Status refers to evidence currently available, not completion of the requirement
+on QNX. Paths below exist unless explicitly marked as a pending artifact. Raw
+campaign/replay artifacts are generated under ignored `runs/`, not committed.
+
+| Requirement | Verified by | Current acceptance state |
+| --- | --- | --- |
+| REQ-001 | `tests/test_engine.py::test_campaign_rejects_unknown_or_invalid_options`; `Campaign.from_dict` | Partial: supported fields are strict; selectable contracts and restart bounds remain pending. |
+| REQ-002 | `native/qnx/checkpoint.h`; `native/qnx/checkpoint_probe.c`; pending native identity/width trace | Partial: native types prepared; incarnation/occurrence acceptance unverified. |
+| REQ-003 | `tests/test_engine.py::test_freshness_is_strict_and_payload_oracle_is_separate`; pending concurrent publisher-capture trace | Partial: host classification tested; atomic native handshake edge cases pending. |
+| REQ-004 | `tests/test_engine.py::test_missing_publisher_boundary_record_is_an_oracle_error`; `src/interleave/contracts.py` | Partial: publisher-side host ledger tested; native direct collection pending. |
+| REQ-005 | `tests/test_engine.py::test_freshness_is_strict_and_payload_oracle_is_separate`; `test_repaired_compiled_case_passes_complete_declared_search` | Host verified, native progress pending. |
+| REQ-010 | `tests/test_engine.py::test_search_finds_failure_only_after_complete_zero_bound`; raw `report.json` decisions | Host checkpoint search verified; native fault actions pending. |
+| REQ-011 | `native/qnx/checkpoint.c::interleave_checkpoint`; `native/qnx/checkpoint_probe.c`; pending native abort/timeout test outputs | Source only; target control and failure paths unverified. |
+| REQ-012 | `tests/test_engine.py::test_registry_coverage_matches_independent_combinatorial_count`; per-decision `preemptions` | Host verified against independent order enumeration. |
+| REQ-013 | `tests/test_engine.py::test_budget_exhaustion_does_not_establish_a_clean_lower_bound`; `test_depth_limit_is_inconclusive_not_contract_success`; pending native fault-decision trace | Partial: host bounds tested; restart placement search not implemented. |
+| REQ-014 | `tests/test_engine.py::test_search_finds_failure_only_after_complete_zero_bound`; `report.json` → `search_necessity_gate`, `levels` | Host gate verified for both cases; native gate pending. |
+| REQ-015 | `tests/test_engine.py::test_registry_coverage_matches_independent_combinatorial_count`; budget/depth tests; `report.json` → `levels` | Host counts and incomplete results tested; native/fault coverage pending. |
+| REQ-016 | Pending milestone-4 SSH manifest/result capture and transport test | Not implemented. |
+| REQ-017 | `LocalBackend.run` starts a fresh compiled process; `tests/test_engine.py::test_invalid_schedule_is_not_a_clean_execution`; pending native death/abort evidence | Partial: host reset/error paths; native incarnation isolation pending. |
+| REQ-018 | `tests/test_engine.py::test_completion_policy_has_stable_recorded_orders`; `tests/test_replay.py::test_replay_rejects_changed_runner_or_policy_before_execution` | Host completion policy, per-grant origin, and replay compatibility tested; native pending. |
+| REQ-020 | `native/host/trial.cpp::gateway_case`; gateway parameter of `test_search_finds_failure_only_after_complete_zero_bound` | Host activation race verified after a modeled restart; native searched restart pending. |
+| REQ-021 | Gateway parameter of `tests/test_engine.py::test_repaired_compiled_case_passes_complete_declared_search` | Host repair/progress verified; native synchronized initialization pending. |
+| REQ-022 | `benchmarks/score/manifest.json`; `tools/fetch_score.py --check`; CMake hash gate; registry search tests | Unmodified pinned files compiled/tested on host; native work is REQ-023. |
+| REQ-023 | Pending q++ build logs, QNX registry campaign, witness, replay x/N, and repaired comparison | Native build/search/replay not verified. |
+| REQ-024 | Pending separate-process QNX pipeline source and run evidence | Not implemented. |
+| REQ-030 | `tests/test_cli.py::test_cli_discovers_writes_replays_and_checks_fingerprint`; `tests/test_replay.py`; `replay.json` → counts and `trials` | Host repeated replay/fingerprint/policy verified; complete source provenance and native fault witness pending. |
+| REQ-031 | `tests/test_engine.py::test_reduction_keeps_real_grant_counts_and_reproduces`; `report.json` → `reduction` | Host constraint reduction verified; native/fault-action reduction pending. |
+| REQ-032 | `tests/test_cli.py::test_cli_clean_inconclusive_and_comparison_exit_codes`; repaired case tests | Host campaign comparison verified; native comparison pending. |
+| REQ-033 | `tests/test_cli.py`; generated `report.html` and `replay.html` | Host commands, exit codes, and report content tested; native integration pending. |
+| REQ-034 | `tests/test_cli.py::test_cli_discovers_writes_replays_and_checks_fingerprint`; `tests/test_replay.py::test_replay_rate_counts_other_failures_clean_runs_and_timeouts`; raw replay observations | Host per-attempt evidence retained; native trace corroboration pending. |
+| REQ-035 | Pending November 23 native throughput artifact with durations, quantiles, timeout count, and configuration | Not measured; no native throughput claimed. |
+| REQ-036 | Pending final video reviewed against discovered native witness and repaired campaign | Not produced. |
+| REQ-040 | `tools/check_publication.py` and staged hook; Git author/committer audit | Source checks and authorship audited; repeat at public release. |
+| REQ-041 | Top-level `LICENSE`; upstream manifest/licenses/notices; `tools/fetch_score.py --check` | Original MIT and pinned upstream provenance present. |
+| REQ-042 | README implementation table; host platform fields; this matrix | Host/native status explicit; update only with new evidence. |
+| REQ-043 | GitHub metadata confirms creation on November 22, 2026 and detected MIT license; pending submission description, public repository/video URLs, video duration, and clean-checkout native reproduction | Creation/license verified; release acceptance pending; repository remains private. |
 
 ## Evidence motivating the cases
 
 - [Confirmed S-CORE rollback ordering fix](https://github.com/eclipse-score/communication/pull/1553).
 - [Historical gateway payload failure after restart](https://github.com/eclipse-score/inc_someip_gateway/issues/365).
 - [Reported retained samples after subscription](https://github.com/eclipse-score/communication/issues/1429).
+- [S-CORE notification readiness and intentional weak coupling](https://github.com/eclipse-score/communication/issues/1488#issuecomment-6922148420): declare the application's contract before treating an ordering observation as a middleware violation.
 - [QNX receive IDs and migration](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.migration/topic/kernel.html).
 - [QNX MsgSend](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsend.html).
 - [QNX MsgReply](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html).

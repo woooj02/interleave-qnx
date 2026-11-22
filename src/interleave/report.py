@@ -48,7 +48,35 @@ th{{background:#edf2f7}}.event{{background:#dceefc}}pre{{background:#f3f6f8;padd
 <h2>Search coverage</h2><table><thead><tr><th>k</th><th>Status</th><th>Trials</th><th>Valid orders</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table><p>Total trials: {report['total_trials']}. No unknown total-order denominator is implied.</p>
 {detail}<h2>Configured limits</h2><pre>{escape(json.dumps(report['bounds'], indent=2))}</pre>
+<p>Completion policy: <code>{escape(report['completion_policy'])}</code>.</p>
 <small>Raw observations are retained in report.json. A complete bounded search is not a proof about arbitrary executions.</small>
 </html>"""
     (directory / "report.html").write_text(html)
+
+
+def write_replay_report(directory: Path, report: dict) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "replay.json").write_text(json.dumps(report, indent=2) + "\n")
+    rows = []
+    for attempt in report["trials"]:
+        trial = attempt["trial"]
+        rows.append(f"<tr><td>{attempt['attempt']}</td><td>{escape(trial['status'])}</td>"
+                    f"<td>{attempt['reproduced']}</td><td>{len(trial['decisions'])}</td>"
+                    f"<td>{trial['duration_seconds']:.4f}</td></tr>")
+    summary = {key: value for key, value in report.items() if key != "trials"}
+    title = f"Interleave replay — {report['scenario']} / {report['variant']}"
+    html = f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title>
+<style>body{{font:16px system-ui,sans-serif;max-width:1040px;margin:40px auto;padding:0 20px;color:#18232f}}
+table{{border-collapse:collapse;width:100%;margin:20px 0}}td,th{{border:1px solid #cbd5df;padding:10px;text-align:left}}
+th,pre{{background:#edf2f7}}pre{{padding:16px;overflow:auto}}</style>
+<h1>{escape(title)}</h1><p><strong>{escape(report['reproduction_rate'])}</strong> attempts
+reproduced <code>{escape(report['failure_rule'])}</code> on {escape(report['platform'])}.</p>
+<p>Each attempt resets the scenario. Inconclusive attempts remain in the denominator.
+The rate describes these replay attempts; host execution does not establish QNX execution.</p>
+<table><thead><tr><th>Attempt</th><th>Trial status</th><th>Same predicate</th><th>Grants</th><th>Seconds</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table><h2>Replay configuration and counts</h2>
+<pre>{escape(json.dumps(summary, indent=2))}</pre>
+<p>Raw per-attempt observations and decisions are retained in replay.json.</p></html>"""
+    (directory / "replay.html").write_text(html)
 

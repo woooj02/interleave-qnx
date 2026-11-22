@@ -206,6 +206,7 @@ int main(int argc, char** argv) {
         std::cout << "{\"schema_version\":1,\"platform\":\"host-threaded\",\"scenario\":"
                   << quote(scenario) << ",\"variant\":" << quote(fixed ? "fixed" : "faulty")
                   << ",\"status\":" << quote(scheduler.status)
+                  << ",\"completion_policy\":\"continue_enabled_else_lowest_v1\""
                   << ",\"restart_kind\":\"modeled_fixture\",\"restarts\":"
                   << (scenario == "gateway" ? 1 : 0) << ",\"decisions\":[";
         for (std::size_t i = 0; i < scheduler.decisions.size(); ++i) {
@@ -215,7 +216,10 @@ int main(int argc, char** argv) {
                       << ",\"enabled\":";
             ids_json(d.enabled);
             std::cout << ",\"choices\":"; ids_json(d.choices);
-            std::cout << ",\"preemptions\":" << d.preemptions << '}';
+            std::cout << ",\"preemptions\":" << d.preemptions
+                      << ",\"selection\":"
+                      << quote(constraints.count(static_cast<int>(i)) ? "constraint" : "completion_policy")
+                      << '}';
         }
         std::cout << "],\"observations\":{";
         if (scenario == "gateway") {

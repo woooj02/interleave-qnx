@@ -50,8 +50,21 @@ class Campaign:
 
 
 class LocalBackend:
+    platform = "host-threaded"
+    completion_policy = "continue_enabled_else_lowest_v1"
+
     def __init__(self, build_dir: Path):
         self.build_dir = Path(build_dir)
+
+    def binary(self, campaign: Campaign) -> Path:
+        variant = "before" if campaign.variant == "faulty" else "after"
+        binary = self.build_dir / f"interleave-trial-{variant}"
+        if not binary.is_file():
+            raise ValueError("Trial binary missing; run the documented CMake build first")
+        return binary
+
+    def fingerprint(self, campaign: Campaign) -> str:
+        return hashlib.sha256(self.binary(campaign).read_bytes()).hexdigest()
 
     def run(self, campaign: Campaign, bound: int, constraints: dict[int, int]) -> dict:
         actors = 3 if campaign.scenario == "gateway" else 2
@@ -63,11 +76,8 @@ class LocalBackend:
             for i, actor in constraints.items()
         ):
             raise ValueError("Invalid replay constraint")
-        variant = "before" if campaign.variant == "faulty" else "after"
-        binary = self.build_dir / f"interleave-trial-{variant}"
-        if not binary.is_file():
-            raise ValueError("Trial binary missing; run the documented CMake build first")
-        runner_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+        binary = self.binary(campaign)
+        runner_sha256 = self.fingerprint(campaign)
         encoded = ",".join(f"{i}:{a}" for i, a in sorted(constraints.items()))
         command = [str(binary.resolve()), "--scenario", campaign.scenario,
                    "--bound", str(bound), "--max-grants", str(campaign.max_grants)]
@@ -80,12 +90,14 @@ class LocalBackend:
         except subprocess.TimeoutExpired:
             return {"schema_version": 1, "platform": "host-threaded", "scenario": campaign.scenario,
                     "variant": campaign.variant, "status": "trial_timeout", "decisions": [],
-                    "observations": {}, "duration_seconds": time.perf_counter() - start}
+                    "observations": {}, "duration_seconds": time.perf_counter() - start,
+                    "runner_sha256": runner_sha256, "completion_policy": self.completion_policy}
         if run.returncode:
             raise ValueError("Compiled trial runner failed; inspect the build or scenario arguments")
         trial = json.loads(run.stdout)
         if (trial.get("schema_version") != 1 or trial.get("scenario") != campaign.scenario
-                or trial.get("variant") != campaign.variant):
+                or trial.get("variant") != campaign.variant or trial.get("platform") != self.platform
+                or trial.get("completion_policy") != self.completion_policy):
             raise ValueError("Trial identity mismatch")
         trial["duration_seconds"] = time.perf_counter() - start
         trial["runner_sha256"] = runner_sha256
@@ -96,7 +108,8 @@ def explore(campaign: Campaign, backend: LocalBackend) -> dict:
     started = time.monotonic()
     report = {"schema_version": 1, "platform": "host-threaded", "scenario": campaign.scenario,
               "variant": campaign.variant, "status": "inconclusive", "total_trials": 0,
-              "bounds": campaign.__dict__, "levels": [], "failure": None}
+              "bounds": campaign.__dict__, "levels": [], "failure": None,
+              "completion_policy": backend.completion_policy}
     for bound in range(campaign.max_preemptions + 1):
         stack: list[tuple[int, ...]] = [()]
         level = {"preemption_bound": bound, "status": "running", "trials": 0,
@@ -168,4 +181,60 @@ def reduce_failure(campaign: Campaign, backend: LocalBackend, failure: dict) -> 
                       "constraints": len(current), "restarts": retained["restarts"]},
             "candidates_rechecked": rechecked, "constraints": current, "trial": retained,
             "failure_rule": wanted, "minimality": "budget_limited" if budget_exhausted else "one_constraint_at_a_time"}
+
+
+def replay_witness(witness: dict, backend: LocalBackend, runs: int = 20) -> dict:
+    """Measure the same predicate across fresh executions of one witness."""
+    if type(runs) is not int or not 1 <= runs <= 10000:
+        raise ValueError("Replay runs must be an integer between 1 and 10000")
+    if (not isinstance(witness, dict) or type(witness.get("schema_version")) is not int
+            or witness["schema_version"] != 1 or witness.get("platform") != backend.platform):
+        raise ValueError("Unsupported witness schema or platform")
+    if witness.get("completion_policy") != backend.completion_policy:
+        raise ValueError("Witness completion policy differs from this adapter; regenerate the witness")
+    campaign = Campaign(**witness["campaign"])
+    if witness.get("runner_sha256") != backend.fingerprint(campaign):
+        raise ValueError("Witness runner fingerprint differs from this build")
+    encoded = witness["constraints"]
+    if not isinstance(encoded, dict):
+        raise ValueError("Invalid replay constraints")
+    constraints = {int(index): actor for index, actor in encoded.items()}
+    if any(str(int(index)) != str(index) for index in encoded) or len(constraints) != len(encoded):
+        raise ValueError("Invalid replay constraint index")
+    wanted = witness["failure_rule"]
+    if not isinstance(wanted, str) or not wanted:
+        raise ValueError("Invalid witness failure predicate")
+    result = {"schema_version": 1, "platform": backend.platform, "scenario": campaign.scenario,
+              "variant": campaign.variant, "bounds": campaign.__dict__, "bound": witness["bound"],
+              "constraints": constraints, "completion_policy": backend.completion_policy,
+              "runner_sha256": witness["runner_sha256"], "failure_rule": wanted,
+              "requested_runs": runs, "attempted_runs": 0, "completed_runs": 0,
+              "reproduced_runs": 0, "nonreproducing_runs": 0, "inconclusive_runs": 0,
+              "trials": []}
+    for attempt in range(1, runs + 1):
+        trial = backend.run(campaign, witness["bound"], constraints)
+        if trial.get("runner_sha256") != witness["runner_sha256"]:
+            raise ValueError("Witness runner fingerprint changed during replay")
+        if trial.get("completion_policy") != backend.completion_policy or trial.get("platform") != backend.platform:
+            raise ValueError("Replay adapter identity changed")
+        try:
+            observed = violations(trial)
+        except ValueError as error:
+            trial["execution_status"] = trial["status"]
+            trial["status"] = "oracle_error"
+            trial["oracle_error"] = str(error)
+            observed = []
+        reproduced = trial["status"] == "complete" and wanted in {v["rule"] for v in observed}
+        result["attempted_runs"] += 1
+        result["completed_runs"] += trial["status"] == "complete"
+        result["reproduced_runs"] += reproduced
+        result["nonreproducing_runs"] += trial["status"] == "complete" and not reproduced
+        result["inconclusive_runs"] += trial["status"] != "complete"
+        result["trials"].append({"attempt": attempt, "reproduced": reproduced,
+                                 "violations": observed, "trial": trial})
+    result["reproduction_rate"] = f"{result['reproduced_runs']}/{result['attempted_runs']}"
+    result["reproduced"] = result["reproduced_runs"] == runs
+    result["status"] = ("reproduced" if result["reproduced"] else "partial_reproduction"
+                        if result["reproduced_runs"] else "not_reproduced")
+    return result
 

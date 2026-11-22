@@ -1,5 +1,6 @@
 from itertools import combinations
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -118,4 +119,30 @@ def test_campaign_rejects_unknown_or_invalid_options(change):
     value = {"schema_version": 1, "scenario": "gateway", "variant": "faulty"} | change
     with pytest.raises(ValueError):
         Campaign.from_dict(value)
+
+
+@pytest.mark.parametrize("constraints,expected", [
+    ({}, [0, 0, 0, 1, 1, 1]),
+    ({0: 1}, [1, 1, 1, 0, 0, 0]),
+    ({2: 1}, [0, 0, 1, 1, 1, 0]),
+])
+def test_completion_policy_has_stable_recorded_orders(constraints, expected, backend):
+    for _ in range(3):
+        trial = backend.run(Campaign("registry", "fixed"), 1, constraints)
+        assert trial["status"] == "complete"
+        assert trial["completion_policy"] == "continue_enabled_else_lowest_v1"
+        assert [decision["actor"] for decision in trial["decisions"]] == expected
+        assert [decision["selection"] for decision in trial["decisions"]] == [
+            "constraint" if index in constraints else "completion_policy" for index in range(6)]
+
+
+def test_timeout_retains_replay_identity(backend, monkeypatch):
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+    monkeypatch.setattr("interleave.engine.subprocess.run", timeout)
+    campaign = Campaign("registry", "faulty")
+    trial = backend.run(campaign, 1, {})
+    assert trial["status"] == "trial_timeout"
+    assert trial["runner_sha256"] == backend.fingerprint(campaign)
+    assert trial["completion_policy"] == backend.completion_policy
 

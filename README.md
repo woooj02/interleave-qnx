@@ -26,7 +26,10 @@ and writes a self-contained HTML timeline report.
 The host gateway fixture begins at reattachment after a **modeled** restart.
 It does not kill/restart processes or use target shared memory. Its watermark
 is captured during warm-up; concurrent native handshake edge cases remain to
-be exercised. Host passes do not satisfy native acceptance requirements.
+be exercised. Restart placement is fixed in this fixture; searching native
+restart actions remains a required milestone. Host passes do not satisfy native
+acceptance requirements. The [verification matrix](docs/requirements.md#verification-matrix)
+maps every requirement to its test or pending evidence.
 
 ## Host quick start
 
@@ -49,17 +52,28 @@ inconclusive run or invalid input exits **2**. Failure is expected for the fault
 campaign. Open `runs/gateway-faulty/report.html` to inspect its timeline.
 
 ```sh
-interleave replay runs/gateway-faulty/witness.json
+interleave replay runs/gateway-faulty/witness.json --runs 20
 interleave run campaigns/gateway_fixed.yaml --output runs/gateway-fixed
 interleave compare runs/gateway-faulty/report.json runs/gateway-fixed/report.json
 interleave run campaigns/registry_faulty.yaml --output runs/registry-faulty
 interleave run campaigns/registry_fixed.yaml --output runs/registry-fixed
 ```
 
-Successful witness reproduction exits 0. Each search completes lower bounds
+Replay defaults to 20 fresh attempts and reports the observed **x/N** for the
+same failure predicate. It writes `replay.json` with every attempt and an offline
+`replay.html` in the witness directory; use `--output DIRECTORY` to choose another
+destination. Timeouts, oracle errors, and other failures remain in the counts.
+Replay exits 0 only if all requested attempts reproduce; otherwise it exits 2.
+`compare` exits 0 when the compatible repaired campaign is bounded clean after a
+faulty result, 1 if the candidate still fails, and 2 for an inconclusive comparison.
+
+Each search completes lower bounds
 before advancing; a budget-limited lower bound cannot establish the search gate.
 Reports state actual valid orders and bounds without inventing a total count.
 Constraint reduction may retain the same executed grant count; both are shown.
+Unconstrained grants continue the previous actor while it remains enabled,
+otherwise choosing the lowest enabled actor ID. The versioned policy and the
+origin of each grant are recorded; replay rejects a different policy or build.
 
 ## Native checkpoint milestone
 
