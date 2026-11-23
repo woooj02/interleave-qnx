@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "verified_source_commit": "f1f2dfc368a6707025a4d2dbc0b4396ab71e876c",
+  "verified_utc": "2026-11-23T08:41:15.703845+00:00",
+  "checker_sha256": "1a92c1b5bd3315d4697030718cd3f89ec2b4ba4edcfc661ad7505f7f5a70f6ac",
+  "host_tests_passed": 153,
+  "platform": "qnx",
+  "native_acceptance": {
+    "schema_version": 1,
+    "platform": "qnx",
+    "checks": {
+      "control_probes": true,
+      "throughput": true,
+      "registry_faulty_replay": true,
+      "registry_faulty": true,
+      "registry_fixed": true,
+      "gateway_faulty_replay": true,
+      "gateway_faulty": true,
+      "gateway_fixed": true
+    },
+    "passed": true
+  },
+  "consistency_audit": {
+    "passed": true,
+    "search_trials_reconstructed": 80,
+    "reduction_trials_rechecked": 25,
+    "artifact_count": 15,
+    "scope": "Internal consistency, declared checkpoint coverage and retained outcomes; not execution attestation or arbitrary schedule coverage"
+  },
+  "cases": {
+    "gateway-faulty": {
+      "status": "failure",
+      "total_trials": 8,
+      "completed_bounds": [
+        0
+      ],
+      "first_failing_bound": 1,
+      "first_failing_trial": 8,
+      "search_necessity_gate": true,
+      "replay_rate": "20/20"
+    },
+    "gateway-fixed": {
+      "status": "clean_within_bounds",
+      "total_trials": 45,
+      "completed_bounds": [
+        0,
+        1,
+        2
+      ]
+    },
+    "registry-faulty": {
+      "status": "failure",
+      "total_trials": 5,
+      "completed_bounds": [
+        0
+      ],
+      "first_failing_bound": 1,
+      "first_failing_trial": 5,
+      "search_necessity_gate": true,
+      "replay_rate": "20/20"
+    },
+    "registry-fixed": {
+      "status": "clean_within_bounds",
+      "total_trials": 22,
+      "completed_bounds": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "audited_comparison_exit_codes": {
+    "gateway": 0,
+    "registry": 0
+  },
+  "native_isolation": {
+    "depth_abort_inconclusive": true,
+    "invalid_schedule_inconclusive": true,
+    "subsequent_trial_completed": true,
+    "persistent_session_reused": true,
+    "invalid_manifest_rejected": true,
+    "session_recovers_after_rejection": true,
+    "no_restart_control_clean": true,
+    "shared_memory_cleaned": true
+  },
+  "standalone_harness": {
+    "host": {
+      "schema_version": 1,
+      "kind": "standalone-harness-validation",
+      "passed": true,
+      "platform": "posix-process",
+      "target": {
+        "architecture": "x86_64",
+        "compiler": "13.3.0",
+        "release": "6.8.0-147-generic",
+        "system": "Linux"
+      },
+      "checks": {
+        "discovery": true,
+        "replay": true,
+        "repair": true,
+        "audit_faulty": true,
+        "audit_fixed": true,
+        "compare": true
+      },
+      "relocated_sdk": true,
+      "compiled_checkout_sources": false,
+      "scope": "Project-authored client using the existing registry profile; not external user adoption or full LoLa",
+      "runner_sha256": {
+        "interleave-process-before": "443cedabb94af398cefd53cc1c4b84abd0872d5282aadb6c60e284ad4f2e2aaf",
+        "interleave-process-after": "8669dd1af79e218c56edd5a8bd5bf0c5fed7f6b8b1066b5138d7ba2ef0e8b329"
+      },
+      "sdk_manifest_sha256": "9fd25274981457d46b6d120c2186757df3e8cbafb93930013f5faea346a9cc44",
+      "faulty_first_failure_bound": 1,
+      "faulty_first_failure_trial": 5,
+      "fixed_complete_bounds": [
+        0,
+        1,
+        2
+      ],
+      "fixed_trials": 22,
+      "reproduction_rate": "20/20"
+    },
+    "qnx": {
+      "schema_version": 1,
+      "kind": "standalone-harness-validation",
+      "passed": true,
+      "platform": "qnx",
+      "target": {
+        "architecture": "x86pc",
+        "compiler": "12.2.0",
+        "release": "8.0.0",
+        "system": "QNX"
+      },
+      "checks": {
+        "discovery": true,
+        "replay": true,
+        "repair": true,
+        "audit_faulty": true,
+        "audit_fixed": true,
+        "compare": true
+      },
+      "relocated_sdk": true,
+      "compiled_checkout_sources": false,
+      "scope": "Project-authored client using the existing registry profile; not external user adoption or full LoLa",
+      "runner_sha256": {
+        "interleave-process-before": "ea38aec5147f9cd5ce4d8cfe5b98b46888553bb1205d33910ef091055a766dc3",
+        "interleave-process-after": "04d51247bac4cb9cd68d99fb61d92e8e1d488085bc37cb60196fae847ba4a499"
+      },
+      "sdk_manifest_sha256": "9fd25274981457d46b6d120c2186757df3e8cbafb93930013f5faea346a9cc44",
+      "faulty_first_failure_bound": 1,
+      "faulty_first_failure_trial": 5,
+      "fixed_complete_bounds": [
+        0,
+        1,
+        2
+      ],
+      "fixed_trials": 22,
+      "reproduction_rate": "20/20"
+    }
+  },
+  "kernel_trace": {
+    "corroborated": true,
+    "attempts": 20,
+    "scope": "Process lifetimes, restart signal/order, and IPC arrival/grant order linked by recorded PID/incarnation",
+    "receive_id_limit": "The installed decoder displays 32-bit receive IDs. Matching uses those low bits with coordinator/sender PID, actor and process lifetime; upper bits are not corroborated.",
+    "trial_id_limit": "Trial IDs are linked through replay process records; they are not decoded from kernel payloads.",
+    "coverage_limit": "This corroborates observed executions, not exhaustive schedules or unchanged timing."
+  },
+  "historical_evidence": {
+    "original_native_receipt_unchanged": true,
+    "preserved_directories": [
+      "runs/native-acceptance",
+      "runs/native-clean-acceptance",
+      "runs/native-trace",
+      "runs/oracle-v2-native-acceptance"
+    ],
+    "oracle_v2_source_commit": "4d77a947cfc896856de35e534440615d817d6a53",
+    "native_runners_changed": true,
+    "reason": "Coordinator extracted into a shared installable library; current evidence regenerated with new binary fingerprints"
+  },
+  "artifacts_sha256": {
+    "runs/harness-v1-native-acceptance/acceptance.json": "c6c06d3a5cab22269cd1749830d877eb2e7281b522e4a0fe398e90c913d64747",
+    "runs/harness-v1-native-acceptance/probes.json": "892851d664df39817194deb9c626d474b954320ea5174bbb67f280cf5599fcd8",
+    "runs/harness-v1-native-acceptance/gateway-faulty/report.json": "fe708be8d462155f7c80928984f1fa31f3bdd5b40bfa978a3dc506fbbebdc01d",
+    "runs/harness-v1-native-acceptance/gateway-faulty/trials.jsonl": "7e0598f13a89e644e08c569ee897368ebd8c20b2ce14d32e03502b380d374110",
+    "runs/harness-v1-native-acceptance/gateway-faulty/witness.json": "f636eae1a61a3ac53200515eeac16daae762d466848704c08887a5dd505ef2f4",
+    "runs/harness-v1-native-acceptance/gateway-faulty/replay.json": "7b915146ff9d1d2a32c8c0be1546b25fc2a51cc4be280e48ce5db1a236cd79f2",
+    "runs/harness-v1-native-acceptance/gateway-fixed/report.json": "f0802e3c946909e7f4f9f0f3d875832d639489f550c26f432a42e224db59ed25",
+    "runs/harness-v1-native-acceptance/gateway-fixed/trials.jsonl": "ce102237743241a31f59dcdc82c1333b80ea875a0ce9b5cbdd8cef69312df069",
+    "runs/harness-v1-native-acceptance/registry-faulty/report.json": "08f289d58f69622332cc31c097115ee2d62b1793d6adf13d3a1c2088e5ce7028",
+    "runs/harness-v1-native-acceptance/registry-faulty/trials.jsonl": "ee39b469a9e648ebe119d90af0d69a2e9fb50b21dd649750652269135e7b74c2",
+    "runs/harness-v1-native-acceptance/registry-faulty/witness.json": "d32eb2d4ab24f3369d6b35c0a09c77144db751e80964432720f31c0f609fdc04",
+    "runs/harness-v1-native-acceptance/registry-faulty/replay.json": "b0aaf44c7ebf98c49aff1289be53c5ef72fcb9901f66662976b37ae8d8cd9560",
+    "runs/harness-v1-native-acceptance/registry-fixed/report.json": "d8d68e1716891c7a30473388ad15cbf1589fac290127c7a9ed07341db11efc11",
+    "runs/harness-v1-native-acceptance/registry-fixed/trials.jsonl": "8b51b1d645d7feb10cdd95696d0e1625ff25b35ff654206a9f8cc74391f33711",
+    "runs/harness-v1-native-acceptance/throughput/benchmark.json": "9a17c2a808b8705ce02f6f23ba9c52f7851726911f93c7eacf17991a9befe43f",
+    "runs/harness-v1-native-audit.json": "02e8e0bb441d183504c6bc6192a61f4f331032c02fc6a83dd1867c95f5d3c73c",
+    "runs/harness-v1-native-acceptance/isolation.json": "66ddd05784e2b126fc91fec3c19a03507e2e7a0127b37c6cf3ff6fc6a71b3142",
+    "runs/harness-sdk-host-v1/harness-validation.json": "f09dd2030e72624154adf5733268aa60575489d6610d0653edcdb6596d0d8fec",
+    "runs/harness-sdk-qnx-v1/harness-validation.json": "9aff8aedb587210a81dec385383f5d409f45ff6af7b25938c2caf9879f641349",
+    "runs/harness-v1-native-trace/replay.json": "00f0f9059bf7574d0e7b16e210fa1006e6f1de148f8069137e9ec16b8a232b6c",
+    "runs/harness-v1-native-trace/correlation.json": "ba8a332c32b25e5bf546bb2402a1c6bd5c371aebe4264cdf1fdea2e16bdb8110",
+    "runs/harness-v1-native-trace/kernel.kev": "39878e236a82277cabf76e524919c39a14c0e83b643a3e7e219b581033103a0d",
+    "runs/harness-v1-native-trace/kernel.txt": "bdf67934f3907e3da670322c760ff0960d60ed611275b281eb44fe7873a1a836",
+    "runs/harness-v1-native-acceptance/gateway-audited-comparison/comparison.json": "249cc043dacd65dcceb446338bf5a69dbeaecc0ec93f3bf8749a0dfe20b238da",
+    "runs/harness-v1-native-acceptance/registry-audited-comparison/comparison.json": "78a54bbbdc8631fbd93fab4251a31d070060349219005c45eedb8ef6baeb6c00"
+  }
+}
