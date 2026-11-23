@@ -228,8 +228,14 @@ results, hashes, and limitations without machine or account data. Raw evidence
 is under `runs/native-acceptance/`, `runs/native-clean-acceptance/`, and
 `runs/native-trace/`. These are bounded observations, not exhaustive verification.
 
-Evidence as of commit [08d681117b799c7bf71e99516968855ed15d1dc2](https://github.com/woooj02/interleave-qnx/commit/08d681117b799c7bf71e99516968855ed15d1dc2),
-22 November 2026. Update the hash and date whenever a status changes, using the
+The offline review was checked across 48 viewport/stage combinations with no
+browser errors, page overflow, or external requests. An installed wheel rendered
+the native review outside the source checkout. The native receipt retains its
+original code pin; native source fingerprints and four executable hashes remain
+unchanged. Submission materials and recordings remain outside the Git repository.
+
+Evidence as of commit [d4da070aea65e3066076df995af0a39d7b3b688a](https://github.com/woooj02/interleave-qnx/commit/d4da070aea65e3066076df995af0a39d7b3b688a),
+23 November 2026. Update the hash and date whenever a status changes, using the
 code revision against which the relevant checks were rerun.
 
 | Requirement | Verified by | Current acceptance state |
@@ -256,11 +262,11 @@ code revision against which the relevant checks were rerun.
 | REQ-030 | `tests/test_replay.py`; native witnesses and `replay.json` files | Both QNX witnesses reproduce 20/20 with per-attempt evidence, provenance, and matching failure predicates. |
 | REQ-031 | Native reduction journals and report before/after counts | Gateway constraints 13→1 with 13 grants/1 restart retained; registry constraints 6→2 with 6 grants. Every candidate rerun; fault-removal candidate rechecked. |
 | REQ-032 | `tests/test_cli.py::test_cli_clean_inconclusive_and_comparison_exit_codes`; native comparison HTML/JSON | Both native faulty-to-bounded-clean comparisons pass; host interface tests cover compatibility and missing-baseline exit rules. |
-| REQ-033 | `tests/test_cli.py`; `tests/test_process_backend.py`; generated native HTML/JSON | Deploy attests both hashes/QNX identity; native run, replay, comparison, journals, and offline reports function. Host suite: 81 passed. |
+| REQ-033 | `tests/test_cli.py`; `tests/test_process_backend.py`; `tests/test_review.py`; generated native HTML/JSON | Deploy attests both hashes/QNX identity; native run, replay, comparison, journals, and offline reports function. Connected review validates provenance, current checker, and observed replay counts; full-width IDs survive browser embedding. Host suite: 97 passed. |
 | REQ-034 | `tools/capture_trace.py`; `tools/correlate_trace.py`; `tests/test_trace_correlation.py`; `runs/native-trace/correlation.json` | Native 20-second kernel capture corroborates 20/20 replay process lifetimes, restart signal/order, and successful IPC grant order. Decoder exposes only low 32 receive-ID bits; upper bits and kernel-payload trial IDs remain unverified. |
 | REQ-035 | `src/interleave/operations.py::benchmark`; native `throughput/benchmark.json` | On QEMU/KVM, 2 vCPUs/2 GiB: 20 native registry trials after 3 warm-ups, p50 5.00 ms, p95 5.82 ms, zero inconclusive/timeouts. VM observation, not a production timing guarantee. |
-| REQ-036 | Native failure/replay/comparison HTML reports; pending final demonstration video | Native functioning workflow and evidence ready for demonstration. Final video not produced. |
-| REQ-040 | `tools/check_publication.py`; staged hook; history audits; `tests/test_sdk_setup.py`; `tests/test_qnx_vm.py` | Publication checks pass; temporary SDK credentials, generated guest keys, licensed SDK/image, and raw artifacts stay ignored. Authorship uses Aryan Neopane and GitHub noreply; audit again before release. |
+| REQ-036 | Native failure/replay/comparison HTML reports; local recorded native demonstration | Functioning native workflow demonstrated locally, including actual target CLI reruns. Recording stays outside Git; public submission acceptance remains pending. |
+| REQ-040 | `tools/check_publication.py`; staged hook; history audits; `tests/test_publication.py`; `tests/test_sdk_setup.py`; `tests/test_qnx_vm.py` | Publication checks pass; SDK credentials, generated keys, licensed SDK/image, and raw artifacts remain local. Forced-staging tests reject submission files, recordings, captions, and run/cache roots without reading their contents. Authorship remains Aryan Neopane/GitHub noreply. |
 | REQ-041 | Top-level `LICENSE`; upstream/JSON manifests; `tools/fetch_dependencies.py --check`; deployment license handling | Original MIT and pinned upstream Apache-2.0/MIT provenance preserved; dependency bootstrap executes no upstream scripts. |
 | REQ-042 | README implementation table; `docs/native-validation.json`; platform/ABI guards; `tests/test_process_backend.py::test_ssh_mode_cannot_label_a_linux_runner_as_qnx` | Host tests and actual QNX execution are distinct; verified native results and kernel decoder limitations are explicit. Linux runner is rejected as QNX evidence. |
 | REQ-043 | GitHub creation/MIT metadata; README toolchain/API map; fresh clone native acceptance | Fresh clone fetched/checked dependencies, produced four byte-identical QNX executables, and passed native acceptance with the existing SDK/guest. Public repository and final public video remain pending; repository stays private. |
