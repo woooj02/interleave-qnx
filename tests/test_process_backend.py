@@ -14,6 +14,26 @@ from interleave.process_backend import ProcessBackend, ssh_command
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_doctor_finds_an_installed_sdk_without_a_sourced_environment(tmp_path, monkeypatch):
+    from interleave import operations
+    sdk = tmp_path / ".cache/qnx800"
+    binary = sdk / "host/linux/x86_64/usr/bin"
+    binary.mkdir(parents=True)
+    for name in ["q++", "qcc"]:
+        (binary / name).touch()
+    (sdk / "target/qnx").mkdir(parents=True)
+    (sdk / "qnxsdp-env.sh").touch()
+    monkeypatch.setattr(operations, "ROOT", tmp_path)
+    monkeypatch.setattr(operations, "qemu_environment", lambda: (None, {}))
+    monkeypatch.delenv("QNX_HOST", raising=False)
+    monkeypatch.delenv("QNX_TARGET", raising=False)
+    report = operations.doctor()
+    assert report["qnx_sdp_installed"] and report["qnx_cpp_compiler"]
+    assert report["qnx_sdp_installation"] == "project-cache" and not report["qnx_sdp_environment"]
+    assert not report["native_prerequisites_ready"]  # No local QEMU was reported.
+    assert str(tmp_path) not in json.dumps(report)
+
+
 def test_private_ssh_config_is_parsed_without_shell_interpolation(tmp_path, monkeypatch):
     configuration = tmp_path / "config with spaces; $literal"
     configuration.write_text("Host local-test\n    HostName 127.0.0.1\n    Port 29123\n")

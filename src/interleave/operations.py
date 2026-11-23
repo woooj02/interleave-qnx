@@ -36,13 +36,25 @@ def qemu_environment() -> tuple[Path | None, dict]:
 def doctor() -> dict:
     qnx_host = Path(os.environ.get("QNX_HOST", "/nonexistent"))
     qnx_target = Path(os.environ.get("QNX_TARGET", "/nonexistent"))
-    sdk = (qnx_host / "usr/bin/q++").is_file() and (qnx_host / "usr/bin/qcc").is_file() and qnx_target.is_dir()
+    def usable(host, target):
+        return (host / "usr/bin/q++").is_file() and (host / "usr/bin/qcc").is_file() and target.is_dir()
+    sourced = usable(qnx_host, qnx_target)
+    installation = "environment" if sourced else None
+    if not sourced:
+        for root, label in [(ROOT / ".cache/qnx800", "project-cache"), (Path.home() / "qnx800", "standard-user"),
+                            (Path("/opt/qnx800"), "system")]:
+            host, target = root / "host/linux/x86_64", root / "target/qnx"
+            if (root / "qnxsdp-env.sh").is_file() and usable(host, target):
+                qnx_host, qnx_target, installation = host, target, label
+                break
+    sdk = installation is not None
     qemu, environment = qemu_environment()
     version = None
     if qemu:
         run = subprocess.run([str(qemu), "--version"], env=environment, capture_output=True, text=True, timeout=10)
         version = run.stdout.splitlines()[0] if run.returncode == 0 else None
-    return {"schema_version": 1, "qnx_sdp_environment": sdk,
+    return {"schema_version": 1, "qnx_sdp_environment": sourced,
+            "qnx_sdp_installed": sdk, "qnx_sdp_installation": installation,
             "qnx_cpp_compiler": (qnx_host / "usr/bin/q++").is_file(),
             "qemu_available": bool(version), "qemu_version": version,
             "qemu_installation": ("project-cache" if qemu and qemu.resolve().is_relative_to(ROOT / ".cache")
@@ -51,7 +63,8 @@ def doctor() -> dict:
             "host_cpp_available": bool(shutil.which("g++") or shutil.which("clang++")),
             "native_prerequisites_ready": bool(sdk and version),
             "license_setup": "https://www.qnx.com/getqnx",
-            "next_step": "Build and execute native acceptance" if sdk else
+            "next_step": "Build with tools/build_qnx.py and execute native acceptance" if sdk and version else
+                         "Install QEMU or configure an existing QNX SSH target" if sdk else
                          "Obtain QNX SDP 8 access, install the SDK and QEMU target image, then source qnxsdp-env.sh"}
 
 

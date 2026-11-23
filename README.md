@@ -4,6 +4,10 @@ Find recovery-order failures, reduce their ordering constraints, and replay the
 same contract violation. Interleave targets QNX 8 and provides a Linux process
 backend for local verification.
 
+The offline evidence review takes you from historical data accepted as fresh to
+the searched order, reduced witness, repeated native replay, and repaired result.
+Use the [QNX target setup](#qnx-8-target-setup) for the complete native workflow.
+
 The first cases are a gateway that advertises readiness before initializing its
 forwarding cursor, and a reduced benchmark compiling the unmodified S-CORE
 rollback registry before and after its known fix. The
@@ -29,6 +33,7 @@ remain green.
 | Native QNX MsgSend/MsgReceive/MsgReply transport, rcvid_t, control probes, cross-build targets | All four executables built and executed on QNX; lifecycle probes pass with 8-byte receive IDs |
 | Persistent SSH transport and versioned target deployment | Native acceptance passed over SSH with matching runner hashes |
 | Instrumented kernel capture | 20 native replays corroborated by process lifetimes, restart signal/order, and IPC grant order; decoder limitations below |
+| Offline evidence review | Six connected stages, scrubbed actor timeline, raw evidence downloads and hashes; rejects mismatched provenance and replay counts |
 
 **Linux results do not establish QNX execution.** The `qnx-ssh` backend rejects
 a Linux runner. Every report and witness records the execution platform.
@@ -53,7 +58,13 @@ both faulty/fixed campaigns, 20 replays per witness, and comparison reports:
 
 ```sh
 python tools/validate.py --local --output runs/local-acceptance
+interleave review runs/local-acceptance --output runs/local-review
 ```
+
+Open `runs/local-review/index.html` for the connected walkthrough. It works
+offline and labels these results as host evidence. The review copies matching
+raw artifacts without changing their bytes and records their hashes. It is a
+viewer of retained executions; its trace controls do not run a live target.
 
 Or run each part directly:
 
@@ -209,6 +220,7 @@ release directory in the native acceptance command:
 
 ```sh
 python tools/validate.py --target interleave-native --remote-dir /tmp/interleave/release-REPLACE_WITH_RETURNED_ID --output runs/native-acceptance
+interleave review runs/native-acceptance --output runs/native-review
 ```
 
 This runs the native lifecycle probes, measures end-to-end trial cost, searches
@@ -276,6 +288,8 @@ revisions and SHA256 values are recorded in `benchmarks/score/manifest.json` and
 
 The repository remains private during development. SDK files, environments,
 downloaded packages, builds, credentials, and raw run artifacts are ignored.
+Submission drafts, tutorials prepared for submission, recordings, and captions
+remain local. The publication check rejects them even if force-added to Git.
 Check staged content before committing:
 
 ```sh

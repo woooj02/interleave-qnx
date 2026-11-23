@@ -32,3 +32,18 @@ qnx-sdk/
 .idea/
 .vscode/
 
+# Submission materials and recordings remain local, including when regenerated.
+/local/
+/submission/
+/submission-*/
+/docs/submission*.md
+/docs/codelab.md
+/docs/demo-validation*.json
+/tools/record_demo.py
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.vtt
+*.srt
+

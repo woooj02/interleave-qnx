@@ -18,11 +18,13 @@ def main():
     if not 1 <= args.jobs <= 64:
         raise ValueError("Invalid build parallelism")
     environment_ready = ((Path(os.environ.get("QNX_HOST", "/nonexistent")) / "usr/bin/q++").is_file()
+                         and (Path(os.environ.get("QNX_HOST", "/nonexistent")) / "usr/bin/qcc").is_file()
                          and Path(os.environ.get("QNX_TARGET", "/nonexistent")).is_dir())
     candidates = ([args.sdk_root / "qnxsdp-env.sh"] if args.sdk_root else
-                  [Path.home() / "qnx800/qnxsdp-env.sh", ROOT / ".cache/qnx800/qnxsdp-env.sh",
+                  [ROOT / ".cache/qnx800/qnxsdp-env.sh", Path.home() / "qnx800/qnxsdp-env.sh",
                    Path("/opt/qnx800/qnxsdp-env.sh")])
-    script = next((path for path in candidates if path.is_file()), None)
+    script = (None if environment_ready and not args.sdk_root else
+              next((path for path in candidates if path.is_file()), None))
     if args.sdk_root and script is None:
         raise ValueError("The explicit SDK root does not contain qnxsdp-env.sh")
     if not environment_ready and script is None:

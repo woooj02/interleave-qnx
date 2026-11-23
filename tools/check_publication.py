@@ -11,6 +11,9 @@ PATTERNS = {
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
 }
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+LOCAL_ONLY_DIRECTORIES = {".cache", ".qnx", "runs", "local", "submission", "submissions", "submission-materials", "interleave-local"}
+LOCAL_ONLY_NAMES = {"codelab.md", "demo-validation.json", "record_demo.py"}
+LOCAL_ONLY_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv", ".vtt", ".srt"}
 
 
 def main():
@@ -25,6 +28,11 @@ def main():
     issues = []
     for name in filter(None, names):
         path = Path(name)
+        if (any(part.lower() in LOCAL_ONLY_DIRECTORIES or part.lower().startswith("submission-") for part in path.parts)
+                or path.name.lower() in LOCAL_ONLY_NAMES or path.name.lower().startswith("submission.")
+                or path.suffix.lower() in LOCAL_ONLY_SUFFIXES):
+            issues.append((name, "local-only submission, media, or run artifact"))
+            continue  # Reject by path without reading local artifacts or credentials.
         if path.name.startswith(".env") and path.name != ".env.example":
             issues.append((name, "environment file"))
         if args.staged:
