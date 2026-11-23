@@ -66,6 +66,21 @@ offline and labels these results as host evidence. The review copies matching
 raw artifacts without changing their bytes and records their hashes. It is a
 viewer of retained executions; its trace controls do not run a live target.
 
+Audit an acceptance bundle without running its target:
+
+```sh
+interleave audit runs/local-acceptance --output runs/local-audit.json
+```
+
+The audit reconstructs the explored checkpoint-prefix frontier from every search
+journal, rechecks actor choices and preemption costs, verifies reductions against
+their reruns, and recounts all replay outcomes. It also recomputes timing
+quantiles from retained samples. Exit 0 means complete, internally consistent
+acceptance evidence; exit 2 includes file-specific diagnostics. The review runs
+this audit before exporting and includes the receipt and original evidence.
+This validates the supplied records, not the trustworthiness of their origin
+or coverage of undeclared operating-system events.
+
 Or run each part directly:
 
 ```sh

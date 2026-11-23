@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .contracts import violations
 from .engine import checker_fingerprint
+from .evidence import audit_acceptance
 
 ASSETS = Path(__file__).with_name("assets")
 
@@ -21,11 +22,15 @@ def _bounds(report):
 
 
 def load_review(root: Path) -> tuple[dict, list[str]]:
+    audit = audit_acceptance(root)
+    if not audit["passed"]:
+        issue = audit["issues"][0]
+        raise ValueError("Evidence audit failed: " + issue["file"] + ": " + issue["message"])
     acceptance = _read(root, "acceptance.json")
     platform = acceptance["platform"]
     if platform not in {"qnx", "posix-process"} or acceptance.get("passed") is not True:
         raise ValueError("Review requires a completed process acceptance bundle; retain incomplete reports separately")
-    files = ["acceptance.json", "probes.json"]
+    files = ["acceptance.json", "probes.json", "throughput/benchmark.json"]
     probes = _read_probes(root, platform)
     cases = {}
     for scenario in ("gateway", "registry"):
@@ -86,7 +91,7 @@ def load_review(root: Path) -> tuple[dict, list[str]]:
         if isinstance(value, list):
             return [web_safe(v, key) for v in value]
         return str(value) if type(value) is int and abs(value) > (1 << 53) - 1 else value
-    data = {"schema_version": 1, "platform": platform, "acceptance": acceptance, "probes": probes, "cases": cases}
+    data = {"schema_version": 1, "platform": platform, "acceptance": acceptance, "probes": probes, "cases": cases, "audit": audit}
     return web_safe(data), files
 
 
@@ -113,6 +118,8 @@ def write_review(root: Path, output: Path) -> dict:
         if source.is_symlink() or not source.is_file() or not source.resolve().is_relative_to(root):
             raise ValueError("Review is missing required raw evidence")
         evidence[name] = source.read_bytes()
+        if hashlib.sha256(evidence[name]).hexdigest() != data["audit"]["artifacts_sha256"].get(name):
+            raise ValueError("Evidence changed after audit; regenerate the review from a stable bundle")
     data["evidence_sha256"] = {name: hashlib.sha256(value).hexdigest() for name, value in evidence.items()}
     encoded = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     html = (ASSETS / "review.html").read_text().replace("/* REVIEW_CSS */", (ASSETS / "review.css").read_text())
@@ -123,6 +130,7 @@ def write_review(root: Path, output: Path) -> dict:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(value)
     (output / "index.html").write_text(html)
+    (output / "audit.json").write_text(json.dumps(data["audit"], indent=2) + "\n")
     (output / "manifest.json").write_text(json.dumps({"schema_version": 1, "platform": data["platform"],
         "files": data["evidence_sha256"], "scope": "Matching recorded acceptance artifacts; no live target connection"}, indent=2) + "\n")
     return {"status": "review_ready", "platform": data["platform"], "evidence_files": len(evidence),

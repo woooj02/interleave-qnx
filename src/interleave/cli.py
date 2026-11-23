@@ -12,6 +12,7 @@ from .report import write_report, write_replay_report, write_comparison
 from .process_backend import ProcessBackend
 from .operations import benchmark, doctor, deploy
 from .review import write_review
+from .evidence import audit_acceptance
 
 
 def load_campaign(path: Path) -> Campaign:
@@ -41,6 +42,9 @@ def main(argv=None) -> int:
     review = commands.add_parser("review", help="Build an offline walkthrough of matching acceptance evidence")
     review.add_argument("acceptance", type=Path)
     review.add_argument("--output", type=Path, required=True)
+    audit = commands.add_parser("audit", help="Reconstruct retained coverage, replay outcomes and evidence consistency")
+    audit.add_argument("acceptance", type=Path)
+    audit.add_argument("--output", type=Path, help="Save the consistency audit as JSON")
     measure = commands.add_parser("benchmark", help="Measure reset, trial execution, and collection")
     measure.add_argument("--scenario", choices=["registry", "gateway"], default="registry")
     measure.add_argument("--runs", type=int, default=20)
@@ -59,6 +63,13 @@ def main(argv=None) -> int:
         if args.command == "review":
             print(json.dumps(write_review(args.acceptance, args.output)))
             return 0
+        if args.command == "audit":
+            result = audit_acceptance(args.acceptance)
+            if args.output:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(json.dumps(result, indent=2) + "\n")
+            print(json.dumps(result, indent=2))
+            return 0 if result["passed"] else 2
         witness = json.loads(args.witness.read_text()) if args.command == "replay" else None
         selected = args.backend
         if selected is None:
