@@ -13,6 +13,7 @@ from .process_backend import ProcessBackend
 from .operations import benchmark, doctor, deploy
 from .review import write_review
 from .evidence import audit_acceptance, audit_report
+from .study import audit_study, compare_schedulers
 
 
 def load_campaign(path: Path) -> Campaign:
@@ -50,6 +51,16 @@ def main(argv=None) -> int:
     measure.add_argument("--runs", type=int, default=20)
     measure.add_argument("--warmup", type=int, default=3)
     measure.add_argument("--output", type=Path, required=True)
+    study = commands.add_parser("compare-schedulers", help="Measure normal, random and bounded policies on the same instrumented workload")
+    study.add_argument("campaign", type=Path)
+    study.add_argument("--output", type=Path, required=True)
+    study.add_argument("--repeats", type=int, default=24)
+    study.add_argument("--trials", type=int, default=64, help="Same discovery-trial ceiling for each method")
+    study.add_argument("--seed", type=int, default=0)
+    study.add_argument("--warmup", type=int, default=3)
+    study_audit = commands.add_parser("audit-schedulers", help="Recheck all retained scheduler-comparison trials and summaries")
+    study_audit.add_argument("report", type=Path)
+    study_audit.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     backend = None
     try:
@@ -71,6 +82,13 @@ def main(argv=None) -> int:
                 args.output.write_text(json.dumps(result, indent=2) + "\n")
             print(json.dumps(result, indent=2))
             return 0 if result["passed"] else 2
+        if args.command == "audit-schedulers":
+            result = audit_study(args.report)
+            if args.output:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(json.dumps(result, indent=2) + "\n")
+            print(json.dumps(result, indent=2))
+            return 0 if result["passed"] else 2
         witness = json.loads(args.witness.read_text()) if args.command == "replay" else None
         selected = args.backend
         if selected is None:
@@ -81,7 +99,7 @@ def main(argv=None) -> int:
                 if selected is None:
                     raise ValueError("Unsupported witness platform")
             else:
-                selected = "process" if args.command in {"run", "benchmark"} else "threaded"
+                selected = "process" if args.command in {"run", "benchmark", "compare-schedulers"} else "threaded"
         if selected == "qnx-ssh" and not args.target:
             raise ValueError("The QNX backend requires --target and --remote-dir")
         if selected != "qnx-ssh" and (args.target or args.remote_dir):
@@ -92,6 +110,11 @@ def main(argv=None) -> int:
             result = benchmark(backend, args.scenario, args.runs, args.warmup, args.output)
             print(json.dumps({key: value for key, value in result.items() if key != "trials"}))
             return 0 if not result["inconclusive_runs"] else 2
+        if args.command == "compare-schedulers":
+            result = compare_schedulers(load_campaign(args.campaign), backend, args.output, repeats=args.repeats,
+                                        budget=args.trials, seed=args.seed, warmup=args.warmup)
+            print(json.dumps({"platform": result["identity"]["platform"], "summary": result["summary"]}, indent=2))
+            return 2 if any(b["inconclusive_trials"] for b in result["blocks"]) else 0
         if args.command == "run":
             campaign = load_campaign(args.campaign)
             args.output.mkdir(parents=True, exist_ok=True)

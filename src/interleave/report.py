@@ -161,3 +161,38 @@ A baseline without a recorded violation cannot establish a repair.</p>
 <p>This comparison covers the completed declared scope; it does not prove arbitrary executions safe.</p></html>"""
     (directory / "comparison.html").write_text(html)
 
+
+def write_scheduler_report(directory: Path, report: dict) -> None:
+    def value(item):
+        return "—" if item is None else escape(str(item))
+    rows = []
+    for method, summary in report["summary"].items():
+        rows.append(f"<tr><th scope='row'>{escape(method)}</th><td>{summary['discovery_rate']}</td>"
+                    f"<td>{value(summary['first_failure_trials_p50_when_found'])}</td>"
+                    f"<td>{summary['no_discovery_runs']}</td><td>{summary['bounded_clean_runs']}</td>"
+                    f"<td>{summary['sampled_without_violation_runs']}</td>"
+                    f"<td>{summary['elapsed_p50_seconds_all_runs'] * 1000:.2f}</td></tr>")
+    links = []
+    for block in report["blocks"]:
+        prefix = f"repeat-{block['repetition']:03d}/{block['method']}/"
+        links.append(f"<li>Repeat {block['repetition'] + 1}, {escape(block['method'])}: "
+                     f"{escape(block['status'])} · <a href='{prefix}block.json'>summary</a> · "
+                     f"<a href='{prefix}trials.jsonl'>all trials</a></li>")
+    identity = report["identity"]
+    title = f"Scheduler comparison — {identity['scenario']} / {identity['variant']}"
+    html = f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title>
+<style>body{{font:16px system-ui,sans-serif;max-width:1150px;margin:36px auto;padding:0 20px;color:#18232f}}
+.table{{overflow:auto}}table{{border-collapse:collapse;width:100%;font-size:14px}}th,td{{text-align:left;padding:12px;border-bottom:1px solid #dce3ea}}
+.scope{{background:#edf2f7;border-left:4px solid #3568a8;padding:18px}}pre{{overflow:auto;font-size:13px}}li{{margin:8px 0}}</style>
+<h1>{escape(title)}</h1><p>{escape(identity['platform'])} · {escape(identity['target']['release'])} · retained controlled executions</p>
+<p class="scope">{escape(report['scope'])}</p>
+<div class="table"><table><caption>First-hit medians include only runs that found a violation. No-discovery runs remain in their own denominator.</caption>
+<thead><tr><th>Method</th><th>Discoveries</th><th>Median trials when found</th><th>No discovery</th><th>Bounded clean</th><th>Sampled without violation</th><th>Median elapsed, all runs (ms)</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div>
+<p>Sampling without a violation does not establish bounded coverage. Random sampling is uniform over eligible actors under the configured cap, not over whole schedules. This experiment does not measure uncontrolled OS stress testing.</p>
+<p><a href="report.json">Raw comparison</a> · <a href="audit.json">Independent consistency audit</a> · <a href="warmup.jsonl">Retained warm-ups</a></p>
+<details><summary>Matched configuration and target provenance</summary><pre>{escape(json.dumps({'configuration': report['configuration'], 'identity': identity}, indent=2))}</pre></details>
+<details><summary>Every method run and journal</summary><ul>{''.join(links)}</ul></details></html>"""
+    (directory / "report.html").write_text(html)
+

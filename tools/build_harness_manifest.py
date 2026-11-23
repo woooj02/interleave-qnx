@@ -8,6 +8,7 @@ import sys
 root = Path(__file__).resolve().parents[1]
 names = ["CMakeLists.txt", "LICENSE", "native/process/runner.cpp", "native/process/digest.hpp",
          "native/process/protocol.hpp", "native/process/state.hpp", "native/process/harness.hpp",
+         "native/process/sampling.hpp",
          "cmake/InterleaveHarnessConfig.cmake.in", "cmake/InterleaveApplication.cmake",
          "cmake/application_main.cpp.in", "cmake/qnx-x86_64.cmake",
          "tools/application_metadata.py", "tools/build_harness_manifest.py"]

@@ -1,4 +1,5 @@
 #include "harness.hpp"
+#include "sampling.hpp"
 #include "digest.hpp"
 #include <nlohmann/json.hpp>
 
@@ -94,6 +95,7 @@ class Trial {
     std::array<Actor, 4> actors_;
     std::vector<Child> children_;
     std::map<unsigned, unsigned> constraints_;
+    std::optional<Sampler> sampler_;
     int running_ = -1, previous_ = -1;
     unsigned preemptions_ = 0;
     bool restarted_ = false, observer_ready_ = false;
@@ -241,6 +243,11 @@ public:
         require(request_.at("contract") == (count_ == 3 ? "fresh-only" : "rollback-complete"), "unsupported_contract");
         require(trial_ > 0 && request_.at("trial_id").is_number_unsigned(), "invalid_trial_identity");
         require(request_.at("constraints").is_object(), "invalid_constraints");
+        if (request_.contains("sampling_seed")) {
+            require(request_["sampling_seed"].is_number_unsigned() && request_["constraints"].empty(),
+                    "invalid_sampling_manifest");
+            sampler_.emplace(request_["sampling_seed"].get<std::uint64_t>());
+        }
         for (auto item = request_["constraints"].begin(); item != request_["constraints"].end(); ++item) {
             unsigned index = static_cast<unsigned>(std::stoul(item.key()));
             require(std::to_string(index) == item.key() && index < depth_, "invalid_constraint_index");
@@ -253,6 +260,10 @@ public:
             {"observations", {{"publications", json::array()}, {"publisher_boundaries", json::array()},
                                {"consumer_samples", json::array()}}},
             {"consumer_execution", "separate observer process; synchronous data acknowledgement within a forwarder grant"}};
+        if (sampler_) {
+            result_["completion_policy"] = SamplingPolicy;
+            result_["sampling_seed"] = request_["sampling_seed"];
+        }
     }
     ~Trial() {
         // No state lock on failure: a terminated actor might have owned it.
@@ -292,6 +303,7 @@ public:
                     if (preemptions_ + cost <= bound_) choices.push_back(actor);
                 }
                 unsigned chosen = previous_enabled ? static_cast<unsigned>(previous_) : choices.front();
+                if (sampler_) chosen = choices[sampler_->index(static_cast<unsigned>(choices.size()))];
                 auto constraint = constraints_.find(static_cast<unsigned>(result_["decisions"].size()));
                 if (constraint != constraints_.end()) {
                     chosen = constraint->second;
@@ -306,7 +318,7 @@ public:
                     {"receive_handle", static_cast<std::uint64_t>(received.handle)},
                     {"incarnation", received.frame.incarnation}, {"occurrence", received.frame.occurrence},
                     {"enabled", enabled_actors}, {"choices", choices}, {"preemptions", preemptions_},
-                    {"selection", constraint == constraints_.end() ? "completion_policy" : "constraint"}});
+                    {"selection", sampler_ ? "random_policy" : constraint == constraints_.end() ? "completion_policy" : "constraint"}});
                 actors_[chosen].pending.reset();
                 running_ = previous_ = static_cast<int>(chosen);
             }
@@ -349,7 +361,8 @@ json describe(const std::string& executable, const Application& application) {
         {"variant", application.variant}, {"application", application.name}, {"harness_api_version", HarnessApiVersion}, {"runner_sha256", sha256_file(executable)},
         {"source_manifest", json::parse(application.source_manifest)}, {"compiler", __VERSION__},
         {"system", os.sysname}, {"release", os.release}, {"architecture", os.machine},
-        {"profiles", application.profiles}, {"capabilities", {"checkpoint-control", "separate-processes"}}};
+        {"profiles", application.profiles}, {"sampling_policy", SamplingPolicy},
+        {"capabilities", {"checkpoint-control", "separate-processes", "seeded-eligible-actor-sampling"}}};
 }
 }  // namespace
 
@@ -383,7 +396,7 @@ int interleave::process::run_application(int argc, char** argv, const Applicatio
                 require(line.size() <= 65536, "manifest_too_large");
                 json request = json::parse(line);
                 exact_keys(request, {"schema_version", "request_id", "command", "scenario", "contract", "trial_id",
-                    "bound", "max_grants", "max_restarts", "restart_at", "constraints", "timeout_ms"});
+                    "bound", "max_grants", "max_restarts", "restart_at", "constraints", "timeout_ms", "sampling_seed"});
                 require(request.at("schema_version").is_number_integer() && request["schema_version"] == 1 &&
                         request.at("request_id").is_number_unsigned(), "unsupported_manifest_identity");
                 response["request_id"] = request["request_id"];

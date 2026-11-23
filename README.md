@@ -197,6 +197,24 @@ is authored here and does not establish external user adoption.
 The older threaded fixture is available with `--backend threaded`. It begins
 after a modeled restart and does not satisfy process-restart requirements.
 
+## Compare controlled scheduling policies
+
+Measure normal completion, seeded random eligible-actor choices, and the bounded
+search on the same application and contract:
+
+```sh
+interleave compare-schedulers campaigns/gateway_faulty.yaml \
+  --repeats 24 --trials 64 --seed 0 --output runs/gateway-schedulers
+interleave audit-schedulers runs/gateway-schedulers/report.json
+```
+
+The offline `report.html` keeps no-discovery runs in their denominator and
+distinguishes sampled executions without a violation from an exhausted bounded
+search. Target-side sampling receives one seed in the whole-trial manifest;
+there is no host network round trip per choice. The default `run` search and
+completion policy are unchanged. See the
+[experiment protocol and limits](docs/scheduler-comparison.md).
+
 ## QNX 8 target setup
 
 Get a free non-commercial SDK license through [QNX Everywhere](https://www.qnx.com/getqnx),

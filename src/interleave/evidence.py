@@ -12,6 +12,7 @@ import re
 
 from .contracts import violations
 from .engine import Campaign, checker_fingerprint
+from .sampling import POLICY, SplitMix64
 
 
 class EvidenceError(ValueError):
@@ -83,7 +84,9 @@ class _Files:
                     raise EvidenceError(name, f"Invalid journal JSON at line {number}") from None
                 _require(isinstance(event, dict), name, f"Invalid journal event at line {number}")
                 yield event
-        self.hashes[name] = digest.hexdigest()
+        digest = digest.hexdigest()
+        _require(name not in self.hashes or self.hashes[name] == digest, name, "Artifact changed while auditing")
+        self.hashes[name] = digest
 
 
 def _constraints(value, file, max_grants, actors):
@@ -122,6 +125,10 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
     _require(isinstance(decisions, list) and len(decisions) <= campaign.max_grants, file, "Invalid grant count")
     previous, cost = None, 0
     occurrences = {}
+    sampler = None
+    if report.get("completion_policy") == POLICY:
+        _require(not constraints and _integer(trial.get("sampling_seed")), file, "Invalid random trial manifest")
+        sampler = SplitMix64(trial["sampling_seed"])
     for index, decision in enumerate(decisions):
         _require(isinstance(decision, dict), file, "Invalid decision record")
         enabled = decision.get("enabled")
@@ -133,9 +140,10 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
                  and decision["choices"] == expected_choices, file, "Choices do not match the recorded preemption bound")
         actor = decision.get("actor")
         _require(_integer(actor, 0, actors - 1) and actor in expected_choices, file, "Chosen actor is not eligible")
-        expected = constraints.get(index, previous if previous in enabled else min(enabled))
+        expected = (expected_choices[sampler.index(len(expected_choices))] if sampler else
+                    constraints.get(index, previous if previous in enabled else min(enabled)))
         _require(actor == expected, file, "Grant does not implement its constraint/completion policy")
-        _require(decision.get("selection") == ("constraint" if index in constraints else "completion_policy"),
+        _require(decision.get("selection") == ("random_policy" if sampler else "constraint" if index in constraints else "completion_policy"),
                  file, "Grant origin differs from the supplied manifest")
         cost += int(previous in enabled and actor != previous)
         _require(type(decision.get("preemptions")) is int and decision["preemptions"] == cost,
@@ -174,7 +182,8 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
     return issues, runner
 
 
-def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, report_name="report.json", project_profile=True):
+def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, report_name="report.json", project_profile=True,
+              allow_incomplete=False, elapsed_seconds=None):
     artifact_prefix = f"{scenario}-{variant}/" if artifact_prefix is None else artifact_prefix
     name = artifact_prefix + report_name
     report = files.json(name)
@@ -200,15 +209,22 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
     levels, frontier = [], {()}
     current = (0, placements[0])
     count = 0
-    fingerprint = first_passing = failure = None
+    fingerprint = first_passing = failure = incomplete = None
     reductions = []
+    def scope_for(bound, placement):
+        if not levels or levels[-1]["preemption_bound"] != bound:
+            levels.append({"preemption_bound": bound, "status": "complete", "trials": 0, "valid_orders": 0, "placements": []})
+        level = levels[-1]
+        if not level["placements"] or level["placements"][-1]["restart_at"] != placement:
+            level["placements"].append({"restart_at": placement, "trials": 0, "valid_orders": 0, "status": "complete"})
+        return level, level["placements"][-1]
     journal = artifact_prefix + "trials.jsonl"
     for event in files.journal(journal):
         if event.get("phase") != "search":
             _require(failure is not None and event.get("phase") in {"reduce_constraint", "reduce_fault"}, journal, "Unexpected journal phase")
             reductions.append(event)
             continue
-        _require(failure is None and not reductions, journal, "Search continues after its reported failure")
+        _require(failure is None and incomplete is None and not reductions, journal, "Search continues after its reported termination")
         bound, placement = event["bound"], event["restart_at"]
         _require(_integer(bound, 0, campaign.max_preemptions) and (legacy or _integer(placement, 0, 2)) and placement in placements,
                  journal, "Search exceeds its declared domain")
@@ -218,23 +234,22 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
             expected = (k, placements[placements.index(p) + 1]) if p != placements[-1] else (k + 1, placements[0])
             _require((bound, placement) == expected, journal, "Search skipped a bound or fault placement")
             current, frontier = expected, {()}
-        if not levels or levels[-1]["preemption_bound"] != bound:
-            levels.append({"preemption_bound": bound, "status": "complete", "trials": 0, "valid_orders": 0, "placements": []})
-        level = levels[-1]
-        if not level["placements"] or level["placements"][-1]["restart_at"] != placement:
-            level["placements"].append({"restart_at": placement, "trials": 0, "valid_orders": 0, "status": "complete"})
-        scope = level["placements"][-1]
+        level, scope = scope_for(bound, placement)
         constraints = _constraints(event["constraints"], journal, campaign.max_grants, 3 if scenario == "gateway" else 2)
         _require(sorted(constraints) == list(range(len(constraints))), journal, "Search manifest is not a contiguous prefix")
         prefix = tuple(constraints[i] for i in range(len(constraints)))
         _require(prefix in frontier, journal, "Search prefix is duplicated or was never reachable")
         frontier.remove(prefix)
         issues, fingerprint = _trial(event["trial"], report, campaign, bound, constraints, placement, journal, fingerprint)
-        _require(event["trial"]["status"] == "complete", journal, "Search contains an inconclusive trial")
         count += 1
         _require(event.get("trial_number") == count, journal, "Search trial numbering has a gap")
-        level["trials"] += 1; level["valid_orders"] += 1
-        scope["trials"] += 1; scope["valid_orders"] += 1
+        level["trials"] += 1; scope["trials"] += 1
+        if event["trial"]["status"] != "complete":
+            _require(allow_incomplete and report.get("status") == "inconclusive", journal, "Search contains an inconclusive trial")
+            incomplete = event["trial"]
+            level["status"] = scope["status"] = incomplete["status"]
+            continue
+        level["valid_orders"] += 1; scope["valid_orders"] += 1
         if issues:
             _require(not project_profile or variant == "faulty", journal, "A repaired search contains a contract violation")
             level["status"] = scope["status"] = "failure_found"
@@ -248,7 +263,21 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
                 for actor in event["trial"]["decisions"][i]["choices"]:
                     if actor != path[i]:
                         frontier.add(path[:i] + (actor,))
-    _require(count > 0 and type(report.get("total_trials")) is int and report["total_trials"] == count, name, "Trial total is unsupported by the journal")
+    _require(0 < count <= campaign.max_trials and type(report.get("total_trials")) is int and report["total_trials"] == count,
+             name, "Trial total is unsupported by the journal or exceeds the budget")
+    if allow_incomplete and report.get("status") == "inconclusive":
+        _require(failure is None and not reductions and report.get("failure") is None
+                 and _same(report.get("inconclusive_trial"), incomplete), name, "Inconclusive outcome contradicts its journal")
+        if incomplete is None:
+            _require(count == campaign.max_trials or
+                     (type(elapsed_seconds) in (int, float) and math.isfinite(elapsed_seconds) and elapsed_seconds >= campaign.max_seconds),
+                     name, "No recorded trial or time budget explains termination")
+            if not frontier:
+                k, p = current
+                current = (k, placements[placements.index(p) + 1]) if p != placements[-1] else (k + 1, placements[0])
+                _require(current[0] <= campaign.max_preemptions, name, "A fully exhausted search was mislabeled inconclusive")
+            level, scope = scope_for(*current)
+            level["status"] = scope["status"] = "budget_exhausted"
     _require(_same(report.get("levels"), levels), name, "Coverage levels differ from reconstructed search evidence")
     _require(_same(report.get("sample_passing_trial"), first_passing), name, "Passing example is not the recorded complete search trial")
     if report.get("status") == "clean_within_bounds":
@@ -257,7 +286,7 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
                  and report.get("status") == "clean_within_bounds" and report.get("failure") is None,
                  name, "Repaired search does not exhaust every declared bound and fault placement")
         _require(not reductions, journal, "Clean campaign has reduction events")
-    else:
+    elif report.get("status") != "inconclusive" or not allow_incomplete:
         _require(failure is not None and report.get("status") == "failure" and _same(report.get("failure"), failure),
                  name, "Counterexample differs from retained search observations")
         _require(report.get("search_necessity_gate") is (failure["bound"] > 0)
