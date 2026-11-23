@@ -139,3 +139,26 @@ def test_repeated_journal_reads_detect_a_changed_artifact(tmp_path):
     journal.write_text('{"event":2}\n')
     with pytest.raises(EvidenceError, match="changed"):
         list(files.journal("events.jsonl"))
+
+
+def test_projection_comparison_matches_fresh_processes_without_relying_on_ids_or_timings(study, tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("projection_comparison", ROOT / "tools/compare_scheduler_projections.py")
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    other = tmp_path / "independent-execution"
+    with ProcessBackend(ROOT / "build") as backend:
+        compare_schedulers(Campaign("registry", "faulty"), backend, other, repeats=6, budget=16, seed=0, warmup=1)
+    result = module.compare(study / "report.json", other / "report.json")
+    assert result["passed"] and result["matched_trials_including_reduction"] > 96
+    assert "Excludes OS scheduling" in result["scope"]
+
+
+def test_projection_comparison_rejects_different_matched_experiments(study, tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("projection_comparison", ROOT / "tools/compare_scheduler_projections.py")
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    other = tmp_path / "different-experiment"
+    with ProcessBackend(ROOT / "build") as backend:
+        compare_schedulers(Campaign("registry", "faulty"), backend, other, repeats=6, budget=16, seed=1, warmup=1)
+    with pytest.raises(ValueError, match="Matching configuration"):
+        module.compare(study / "report.json", other / "report.json")

@@ -34,8 +34,11 @@ Systematic concurrency testing and replay have established prior art, including
 [CHESS](https://www.microsoft.com/en-us/research/publication/chess-a-systematic-testing-tool-for-concurrent-software/).
 Interleave's contribution is the QNX recovery workflow: searched process restart,
 publisher-owned session contracts, checked witnesses and reusable native control.
-The algorithm is not claimed as new, and no superiority over a random scheduler
-is claimed without a matched comparison.
+The algorithm is not claimed as new. In the
+[matched controlled-scheduler measurements](docs/scheduler-comparison.md#recorded-v1-experiment),
+random sampling found these existing bugs sooner. The measured strength of the
+bounded method is completing its declared repair-verification scope with checked
+evidence.
 
 ## What works now
 

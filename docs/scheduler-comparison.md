@@ -47,6 +47,10 @@ virtual-machine effect; timing remains an observation of the recorded setup.
 interleave compare-schedulers campaigns/registry_faulty.yaml \
   --repeats 24 --trials 64 --seed 0 --output runs/registry-schedulers
 interleave audit-schedulers runs/registry-schedulers/report.json
+# Compare two independently recorded studies with matching source/configuration:
+python tools/compare_scheduler_projections.py \
+  runs/registry-host/report.json runs/registry-native/report.json \
+  --output runs/registry-projection-comparison.json
 ```
 
 For actual QNX execution, use the existing private target workflow:
@@ -94,6 +98,41 @@ it is null when none did. `no_discovery_runs` and every individual first-hit
 value remain alongside it. Elapsed medians use all method runs, including
 no-discovery runs, and are labeled accordingly. These populations must not be
 silently mixed into a speedup claim.
+
+## Recorded v1 experiment
+
+The [validation receipt](scheduler-validation.json) pins the tested source and
+records the actual Linux and QNX 8 results. The protocol used all four existing
+faulty/repaired cases, 24 repetitions, seed 0, a ceiling of 64 discovery trials
+per method, and all six method orders equally. No workload or seed was changed
+after inspecting these results. Raw journals, observations and separate audits
+remain local under `runs/scheduler-host-v1/` and `runs/scheduler-qnx-v1/`.
+
+| Faulty workload | Normal discoveries | Random discoveries | Bounded discoveries | Random median first-hit trials | Bounded median first-hit trials |
+| --- | --- | --- | --- | --- | --- |
+| Gateway | 0/24 | 24/24 | 24/24 | 1 | 8 |
+| Registry | 0/24 | 24/24 | 24/24 | 3 | 5 |
+
+Those discovery counts and trial medians agree on Linux and QNX. Random sampling
+also has a lower observed median discovery latency on these two small cases.
+This result does not support a claim that bounded search discovers these bugs
+faster than the capped random baseline. It does not establish a comparison with
+uncontrolled OS stress testing or predict results on another application.
+
+For the repaired gateway, bounded search completes its declared scope in all
+24 repetitions: 45 trials and 25 distinct checkpoint orders per repetition.
+Random sampling observes 19–23 distinct orders in 64 trials. For the repaired
+registry, bounded search completes in all 24 repetitions: 22 trials and 14
+distinct orders; random sampling observes 11–14 in 64 trials. Sampling results
+retain their observed-outcome label, including when all known orders happen to
+be sampled. The bounded receipt separately reconstructs the complete search
+frontiers and fault domain.
+
+Across the two platforms, all 11,871 retained discovery/reduction trials have
+matching logical inputs, checkpoint decisions, declared fault actions and
+application observations. This comparison excludes timing, PIDs and receive
+handles. It demonstrates conformance of the recorded checkpoint projection,
+without claiming identical operating-system or hardware timing.
 
 On repaired workloads, absence of a sampled violation is not a complete bounded
 result. Unique observed orders and repeated orders help inspect what the
