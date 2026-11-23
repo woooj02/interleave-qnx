@@ -140,7 +140,7 @@ def evaluate(trial: dict) -> list[dict]:
     try:
         return violations(trial)
     except ValueError as error:
-        trial["execution_status"] = trial["status"]
+        trial["execution_status"] = trial.get("status", "unknown")
         trial["status"] = "oracle_error"
         trial["oracle_error"] = str(error)
         return []
