@@ -123,7 +123,8 @@ def write_review(root: Path, output: Path) -> dict:
     data["evidence_sha256"] = {name: hashlib.sha256(value).hexdigest() for name, value in evidence.items()}
     encoded = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     html = (ASSETS / "review.html").read_text().replace("/* REVIEW_CSS */", (ASSETS / "review.css").read_text())
-    html = html.replace("/* REVIEW_JS */", (ASSETS / "review.js").read_text()).replace("REVIEW_DATA", encoded)
+    javascript = (ASSETS / "semantics.js").read_text() + "\n" + (ASSETS / "review.js").read_text()
+    html = html.replace("/* REVIEW_JS */", javascript).replace("REVIEW_DATA", encoded)
     output.mkdir(parents=True, exist_ok=True)
     for name, value in evidence.items():
         destination = output / "evidence" / name

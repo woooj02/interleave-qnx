@@ -92,6 +92,11 @@ Open `runs/local-review/index.html` for the connected walkthrough. It works
 offline and labels these results as host evidence. The review copies matching
 raw artifacts without changing their bytes and records their hashes. It is a
 viewer of retained executions; its trace controls do not run a live target.
+Select a grant in the timeline to inspect its actor, incarnation, occurrence,
+preemption cost and exact receive handle. The slider, arrow keys and previous /
+next controls follow the same recorded grants. The **Evidence & scope** panel
+links to the audit and states the limits of the saved execution. Freshness
+labels use each sample's own publisher session and exact 64-bit comparisons.
 
 Audit an acceptance bundle without running its target:
 

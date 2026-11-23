@@ -5,25 +5,35 @@ const stages = [['failure','The failure'],['search','Find the order'],['reduce',
 const gateway = DATA.cases.gateway, registry = DATA.cases.registry;
 const trace = gateway.faulty.reduction.trial;
 const issue = gateway.presented_violations.find(v => v.rule === 'freshness');
-const bad = trace.observations.consumer_samples.find(s => s.sequence === issue.sequence && s.gateway_session === issue.gateway_session);
+const boundaryFor = sample => recoverySemantics.boundaryFor(sample, trace.observations);
+const isFresh = sample => recoverySemantics.isFresh(sample, boundaryFor(sample));
+const bad = trace.observations.consumer_samples.find(s => String(s.sequence) === String(issue.sequence) && String(s.gateway_session ?? 1) === String(issue.gateway_session ?? 1) && !isFresh(s));
 const fixedTrial = gateway.fixed.sample_passing_trial;
-const fresh = fixedTrial.observations.consumer_samples.find(s => s.sequence > fixedTrial.observations.publisher_boundary.sequence);
+const fresh = fixedTrial.observations.consumer_samples.find(s => recoverySemantics.isFresh(s, fixedTrial.observations.publisher_boundary));
 const state = {stage:'failure',grant:bad?.coordinator_grant ?? 0,playing:false};
 let timer = null;
 const native = DATA.platform === 'qnx';
 document.getElementById('platform').textContent = native ? `QNX ${gateway.faulty.target.release} · ${gateway.faulty.target.architecture}` : 'LINUX PROCESSES · HOST EVIDENCE';
 document.getElementById('scope-note').textContent = native ? 'RECORDED QNX EXECUTION · CHECKPOINT SCOPE' : 'HOST EXECUTION · QNX REMAINS UNVERIFIED';
-function hero(kicker,title,description,tag='Recorded execution') {return `<div class="eyebrow">${h(kicker)}</div><div class="hero"><div><h1>${h(title)}</h1><p class="subtitle">${h(description)}</p></div><span class="tag">${h(tag)}</span></div>`;}
+function hero(kicker,title,description,tag='Recorded execution',aside='',actions='') {
+ return `<div class="eyebrow">${h(kicker)}</div><div class="hero ${aside?'with-fact':''}"><div class="hero-copy"><h1 id="stage-title" tabindex="-1">${h(title)}</h1><p class="subtitle">${h(description)}</p>${actions?`<div class="hero-actions">${actions}</div>`:''}</div>${aside||`<span class="tag">${h(tag)}</span>`}</div>`;
+}
 function card(label,value,detail,kind='') {return `<div class="card ${kind}"><div class="label">${h(label)}</div><div class="metric">${h(value)}</div><p>${h(detail)}</p></div>`;}
 function links(scenario='gateway') {return `<div class="evidence-links"><a href="audit.json" title="Reconstructed declared coverage and recounted retained outcomes">Consistency audit ↗</a><a href="evidence/${scenario}-faulty/report.json">Discovery report ↗</a><a href="evidence/${scenario}-faulty/witness.json">Replay witness ↗</a><a href="evidence/${scenario}-faulty/replay.json">Replay attempts ↗</a><a href="evidence/${scenario}-fixed/report.json">Repair report ↗</a><a href="manifest.json">Evidence hashes ↗</a></div>`;}
 function panel(title,subtitle,body,extra='') {return `<section class="panel"><div class="panel-head"><div><h2>${h(title)}</h2><p>${h(subtitle)}</p></div>${extra}</div>${body}</section>`;}
-function health(alive){return `<span class="health">${alive ? 'alive' : 'unverified'}</span>`;}
+function health(alive){return `<span class="health ${alive?'':'unknown'}">${alive ? 'alive' : 'unverified'}</span>`;}
 function failure() {
   const alive = bad?.processes_alive === true;
-  return hero('01 / Failure · replay of a discovered execution','Historical data accepted as fresh.','The gateway restarts. Its processes recover, but its readiness flag is visible before the forwarding cursor is installed. An integration test must check what reaches the consumer.','Report-inspired defect') +
-    `<div class="cards">${card('Value accepted by the consumer',bad?.value ?? 'Unavailable',`Sequence ${bad?.sequence} · source instance ${bad?.source_instance}`,'bad')}${card('Publisher freshness boundary',issue.watermark,'A fresh sequence must be strictly above this watermark.')}${card('Process health at acceptance',alive ? '3 / 3' : 'Unknown','Publisher, replacement gateway and consumer.','good')}</div>` +
-    panel('A successful restart can still violate the data contract','Recorded consumer observation · application semantics checked against the publisher ledger',`<div class="panel-body"><div class="flow"><div class="node"><div class="node-top">Publisher ${health(alive)}</div><p>Captures boundary <b>${h(issue.watermark)}</b><br>Retains historical samples in shared memory</p></div><div class="arrow">→</div><div class="node"><div class="node-top">Gateway · session ${h(issue.gateway_session)} ${health(alive)}</div><p>Readiness exposed<br>Forwarding cursor not yet installed</p></div><div class="arrow">→</div><div class="node alert"><div class="node-top">Consumer ${health(alive)}</div><p>Accepts value <b>${h(bad?.value)}</b> as fresh<br>Actual sequence: <b>${h(bad?.sequence)}</b></p></div></div><div class="contract"><code>${h(bad?.sequence)} ≤ ${h(issue.watermark)}</code><span><b>Freshness violated.</b> <span class="muted">The consumer accepted a historical sample after the session boundary.</span></span></div></div>`)+
-    panel('Inspect the discovered order','Each row is one actual coordinator grant. Scrubbing reads the recorded trace.',`<div class="panel-body"><div class="toolbar"><button class="btn primary" data-action="play">Play trace</button><button class="btn" data-action="previous">← Previous</button><button class="btn" data-action="next">Next →</button><div class="scrub"><input type="range" id="grant" min="0" max="${trace.decisions.length-1}" value="${state.grant}" aria-label="Recorded grant"><span id="grant-number" class="small"></span></div></div><p class="trace-caption" id="trace-caption"></p><div class="trace-wrap" id="trace-wrap"></div></div>`)+links();
+  const boundary = boundaryFor(bad), wrongSource = recoverySemantics.classify(bad,boundary)==='wrong_source';
+  const left = wrongSource ? bad.source_instance : bad.sequence, right = wrongSource ? boundary.source_instance : boundary.sequence;
+  const operator = wrongSource ? '≠' : '≤', compact = `${left}${right}`.length > 14;
+  const explanation = wrongSource ? 'The accepted source differs from the publisher’s captured source.' : 'The accepted sequence is not above this session’s boundary.';
+  const fact=`<aside class="fact-card" aria-label="Recorded freshness violation"><span class="fact-kicker">${wrongSource?'Source identity mismatch':'The contract that failed'}</span><div class="fact-equation ${compact?'compact':''}"><span>${h(left)}</span><span class="operator">${operator}</span><span>${h(right)}</span></div><p>${wrongSource?'A fresh sample must come from the captured publisher source.':'A fresh sequence must be above the publisher’s captured boundary.'}</p><div class="fact-foot">${wrongSource?'Wrong source':'Historical sample'} accepted · session ${h(issue.gateway_session)}</div></aside>`;
+  const title = wrongSource ? (alive?'All processes alive.\nWrong source accepted.':'Wrong source crossed\nthe session boundary.') : (alive?'All processes alive.\nOld data delivered.':'Old data crossed\nthe session boundary.');
+  return hero('01 / Recovery case · Freshness',title,'The restarted gateway forwards a retained sample before its cursor is installed. Follow the recorded execution from the broken contract to a verified repair.','Report-inspired defect',fact,`<button class="btn primary" data-action="inspect">Inspect the failing order <span aria-hidden="true">↘</span></button><button class="btn" data-stage="search">How it was found <span aria-hidden="true">→</span></button>`) +
+    `<div class="cards">${card('Value accepted by the consumer',bad?.value ?? 'Unavailable',`Sequence ${bad?.sequence} · source instance ${bad?.source_instance}`,'bad')}${card('Publisher freshness boundary',issue.watermark,'A fresh sequence must be strictly above this watermark.')}${card('Process health at acceptance',alive ? '3 / 3' : 'Unknown','Publisher, replacement gateway and consumer.',alive?'good':'')}</div>` +
+    panel('Where the contract breaks','One observed handoff, checked against the publisher’s own ledger.',`<div class="panel-body"><div class="flow"><div class="node"><div class="node-top">Publisher ${health(alive)}</div><strong class="node-value">${h(issue.watermark)}</strong><span class="node-caption">Captured watermark</span><p>Historical samples remain in the ring.</p></div><div class="arrow" aria-hidden="true">→</div><div class="node"><div class="node-top">Gateway ${health(alive)}</div><strong class="node-value">${h(String(issue.gateway_session).padStart(2,'0'))}</strong><span class="node-caption">Replacement session</span><p>Readiness exposed; cursor still pending.</p></div><div class="arrow" aria-hidden="true">→</div><div class="node alert"><div class="node-top">Consumer ${health(alive)}</div><strong class="node-value">${h(bad?.sequence)}</strong><span class="node-caption">Accepted sequence</span><p>Payload ${h(bad?.value)} is accepted as fresh.</p></div></div><div class="contract"><code>${wrongSource?'source ':''}${h(left)} ${operator} ${h(right)}</code><span><b>Freshness violated.</b> <span class="muted">${explanation}</span></span></div></div>`,`<span class="tag danger">Recorded violation</span>`)+
+    panel('Inspect the failing handoff','Step through recorded grants. Select a row or use the slider and arrow keys.',`<div class="panel-body trace-viewer" id="trace-viewer"><div class="toolbar"><button class="btn primary" data-action="play">Play trace</button><button class="btn" data-action="previous">← Previous</button><button class="btn" data-action="next">Next →</button><div class="scrub"><input type="range" id="grant" min="0" max="${trace.decisions.length-1}" value="${state.grant}" aria-label="Recorded grant" aria-controls="trace-wrap grant-inspector"><output id="grant-number" for="grant"></output></div></div><p class="trace-caption" id="trace-caption" aria-live="polite"></p><div class="trace-layout"><div class="trace-wrap" id="trace-wrap" tabindex="0" role="region" aria-label="Recorded execution timeline"></div><aside class="grant-inspector" id="grant-inspector" aria-label="Selected grant details"></aside></div></div>`,`<span class="tag">${trace.decisions.length} recorded grants</span>`)+links();
 }
 function coverage(report) {return `<table class="coverage"><thead><tr><th>Switch bound</th><th>Status</th><th>Trials</th><th>Valid orders</th></tr></thead><tbody>${report.levels.map(l=>`<tr><td class="bound">k = ${h(l.preemption_bound)}</td><td><span class="pill ${l.status==='failure_found'?'fail':''}">${h(l.status==='complete'?'Complete':l.status==='failure_found'?'Failure found':l.status)}</span></td><td>${h(l.trials)}</td><td>${h(l.valid_orders)}</td></tr>`).join('')}</tbody></table>`;}
 function search() {
@@ -66,6 +76,7 @@ function updateTrace() {
  const container=document.getElementById('trace-wrap');if(!container)return;
  const grant=trace.decisions[state.grant];
  document.getElementById('grant').value=state.grant;
+ document.getElementById('grant').setAttribute('aria-valuetext',`Grant ${state.grant}: ${grant.checkpoint}`);
  document.getElementById('grant-number').textContent=`${state.grant+1}/${trace.decisions.length}`;
  document.getElementById('trace-caption').textContent=`Grant ${state.grant}: ${grant.checkpoint} · actor ${grant.actor} · instance ${grant.incarnation} · ${grant.preemptions} preemption(s)`;
  const names=['GRANT','ACTIVATION','FORWARDER','PUBLISHER','CONSUMER OBSERVER'];
@@ -75,9 +86,10 @@ function updateTrace() {
   rows+=`<div class="grant">${i}</div>`;
   for(let actor=0;actor<4;actor++) {
    const samples=trace.observations.consumer_samples.filter(s=>s.coordinator_grant===i);
-   let label=actor===d.actor?`${h(d.checkpoint)}<small>instance ${h(d.incarnation)} · occurrence ${h(d.occurrence)}</small>`:'';
+   const readable=d.checkpoint.split('.').slice(1).join(' ').replaceAll('_',' ');
+   let label=actor===d.actor?`<span title="${h(d.checkpoint)}">${h(readable||d.checkpoint)}</span><small>instance ${h(d.incarnation)} · occurrence ${h(d.occurrence)}</small>`:'';
    if(actor===3)label=samples.map(s=>`seq ${h(s.sequence)} · value ${h(s.value)}<small>${s.processes_alive?'3 processes alive':'health unverified'}</small>`).join('');
-   const stale=actor===3 && samples.some(s=>s.sequence<=issue.watermark);
+   const stale=actor===3 && samples.some(s=>!isFresh(s));
    rows+=`<div class="${label?'event ':''}${i===state.grant&&label?'selected ':''}${stale?'danger-event':''}" data-grant="${i}">${label}</div>`;
   }
  });
@@ -85,22 +97,56 @@ function updateTrace() {
  const selected=container.querySelector(`[data-grant="${state.grant}"].event`);
  if(selected)container.scrollTop=selected.getBoundingClientRect().top-container.getBoundingClientRect().top+container.scrollTop-container.clientHeight/2+selected.clientHeight/2;
  const play=document.querySelector('[data-action="play"]');if(play)play.textContent=state.playing?'Pause trace':'Play trace';
+ const previous=document.querySelector('[data-action="previous"]');if(previous)previous.disabled=state.grant===0;
+ const next=document.querySelector('[data-action="next"]');if(next)next.disabled=state.grant===trace.decisions.length-1;
+ const samples=trace.observations.consumer_samples.filter(s=>s.coordinator_grant===state.grant);
+ const roles=['Activation','Forwarder','Publisher'];
+ document.getElementById('grant-inspector').innerHTML=`<div class="inspector-kicker">Selected grant ${String(state.grant).padStart(2,'0')}</div><h3>${h(roles[grant.actor]||`Actor ${grant.actor}`)}</h3><div class="inspector-point">${h(grant.checkpoint)}</div><div class="inspector-grid"><div><span>Actor ID</span><strong>${h(grant.actor)}</strong></div><div><span>Incarnation</span><strong>${h(grant.incarnation)}</strong></div><div><span>Occurrence</span><strong>${h(grant.occurrence)}</strong></div><div><span>Preemptions</span><strong>${h(grant.preemptions)}</strong></div></div>${samples.length?samples.map(s=>{const boundary=boundaryFor(s);const classification=recoverySemantics.classify(s,boundary);const detail=classification==='wrong_source'?`source ${s.source_instance} differs from publisher source ${boundary.source_instance}`:`${classification==='fresh'?'above watermark':'at or below watermark'} ${boundary.sequence}`;return `<div class="segment-sample ${classification==='fresh'?'good':''}">Consumer observation<b>Sequence ${h(s.sequence)}</b>Payload ${h(s.value)} · ${h(detail)}.</div>`;}).join(''):'<p class="segment-note">No consumer sample is recorded in this grant. The next row is another checkpoint boundary.</p>'}<details class="segment-note"><summary>Control identity</summary><span class="inspector-point">Receive handle ${h(grant.receive_handle)}<br>Trial ${h(trace.trial_id)}</span></details>`;
 }
 function stop(){clearInterval(timer);timer=null;state.playing=false;}
-function navigate(stage) {
- stop();state.stage=views[stage]?stage:'failure';
- document.getElementById('stages').innerHTML=stages.map(([id,label],i)=>`<button class="nav-item ${id===state.stage?'active':''}" data-stage="${id}" ${id===state.stage?'aria-current="step"':''}><span class="num">0${i+1}</span>${label}</button>`).join('');
- document.getElementById('main').innerHTML=views[state.stage]();updateTrace();window.scrollTo(0,0);
+function closeScope(restore=true) {
+ document.getElementById('scope-panel').hidden=true;
+ document.getElementById('scope-toggle').setAttribute('aria-expanded','false');
+ if(restore)document.getElementById('scope-toggle').focus();
+}
+function toggleScope() {
+ const drawer=document.getElementById('scope-panel');
+ if(!drawer.hidden){closeScope();return;}
+ drawer.innerHTML=`<div class="scope-head"><h2>Evidence & scope</h2><button class="btn" data-action="close-scope" aria-label="Close evidence panel">Close ×</button></div><span class="tag good">Consistency audit passed</span><h3>Recorded executions</h3><p>This workspace reads a saved ${native?'QNX':'Linux process'} acceptance bundle. Trace playback steps through stored observations; it does not start a new target run.</p><h3>What has been checked</h3><ul><li>Completed zero-preemption searches before both required failures.</li><li>Fresh replay attempts and the same observed contract predicate.</li><li>Repair coverage within the declared checkpoints and restart domain.</li><li>Matching provenance and hashes for ${Object.keys(DATA.evidence_sha256).length} retained artifacts.</li></ul><h3>Limits of this evidence</h3><p>The gateway defect is report-inspired. The registry reproduces a known upstream fix in a reduced harness. This is not exhaustive OS scheduling coverage, a production timing guarantee, or a new upstream discovery.</p><p>${h(DATA.audit.scope)}</p><div class="divider"></div><p><a href="audit.json">Read the consistency audit ↗</a></p><p><a href="manifest.json">Inspect the artifact hashes ↗</a></p>`;
+ drawer.hidden=false;document.getElementById('scope-toggle').setAttribute('aria-expanded','true');
+ drawer.querySelector('button').focus();
+}
+function navigate(stage,focus=false) {
+ stop();closeScope(false);state.stage=Object.prototype.hasOwnProperty.call(views,stage)?stage:'failure';
+ const index=stages.findIndex(([id])=>id===state.stage);
+ document.getElementById('stages').innerHTML=stages.map(([id,label],i)=>`<button class="nav-item ${id===state.stage?'active':''}" data-stage="${id}" aria-label="${h(label)}" ${id===state.stage?'aria-current="step"':''}><span class="num" aria-hidden="true">0${i+1}</span><span>${label}</span><span class="nav-arrow" aria-hidden="true">↗</span></button>`).join('');
+ document.getElementById('nav-current').textContent=stages[index][1];
+ document.getElementById('stage-count').textContent=`0${index+1} / 06`;
+ document.getElementById('stage-progress').style.width=`${(index+1)/stages.length*100}%`;
+ const next=stages[(index+1)%stages.length];
+ document.getElementById('main').innerHTML=views[state.stage]()+`<div class="journey-next"><p><strong>${index===stages.length-1?'The evidence trail is complete.':'Continue the evidence trail.'}</strong>${index===stages.length-1?'Inspect the original records or revisit the failure.':`Next: ${h(next[1].toLowerCase())}.`}</p><button class="btn ${index===stages.length-1?'':'primary'}" data-stage="${next[0]}">${h(index===stages.length-1?'Back to failure':next[1])} <span aria-hidden="true">→</span></button></div>`;
+ updateTrace();window.scrollTo(0,0);
+ if(focus)document.getElementById('stage-title').focus({preventScroll:true});
 }
 document.addEventListener('click',event=>{
- const stage=event.target.closest('[data-stage]');if(stage){location.hash=stage.dataset.stage;return;}
+ if(event.target.closest('.skip-link')){event.preventDefault();document.getElementById('main').focus();return;}
+ const stage=event.target.closest('[data-stage]');if(stage){event.preventDefault();if(location.hash===`#${stage.dataset.stage}`)navigate(stage.dataset.stage,true);else location.hash=stage.dataset.stage;return;}
+ const selected=event.target.closest('[data-grant]');
+ if(selected){stop();state.grant=Number(selected.dataset.grant);updateTrace();document.getElementById('trace-wrap').focus({preventScroll:true});return;}
  const action=event.target.closest('[data-action]')?.dataset.action;if(!action)return;
+ if(action==='scope'){toggleScope();return;}
+ if(action==='close-scope'){closeScope();return;}
+ if(action==='inspect'){document.getElementById('trace-viewer').scrollIntoView({block:'start'});document.getElementById('trace-wrap').focus({preventScroll:true});return;}
  if(action==='play') {if(state.playing){stop();updateTrace();return;}state.playing=true;state.grant=0;updateTrace();timer=setInterval(()=>{if(state.grant===trace.decisions.length-1){stop();updateTrace();return;}state.grant++;updateTrace();},850);}
  else {stop();state.grant=Math.max(0,Math.min(trace.decisions.length-1,state.grant+(action==='next'?1:-1)));updateTrace();}
 });
 document.addEventListener('input',event=>{if(event.target.id==='grant'){stop();state.grant=Number(event.target.value);updateTrace();}});
-document.addEventListener('keydown',event=>{if(state.stage!=='failure'||event.target.matches('input'))return;if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();stop();state.grant=Math.max(0,Math.min(trace.decisions.length-1,state.grant+(event.key==='ArrowRight'?1:-1)));updateTrace();}});
-window.addEventListener('hashchange',()=>navigate(location.hash.slice(1)));
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!document.getElementById('scope-panel').hidden){closeScope();return;}
+ if(state.stage!=='failure'||event.target.matches('input')||!event.target.closest('.trace-viewer'))return;
+ if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();stop();state.grant=Math.max(0,Math.min(trace.decisions.length-1,state.grant+(event.key==='ArrowRight'?1:-1)));updateTrace();}
+});
+window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),true));
 navigate(location.hash.slice(1)||'failure');
 // The recorder supplies this function only when it has a real subprocess
 // session. Ordinary offline review never presents a fake live connection.

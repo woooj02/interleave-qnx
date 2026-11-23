@@ -100,6 +100,38 @@ def test_review_does_not_overwrite_an_acceptance_bundle(acceptance):
         write_review(acceptance, acceptance)
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is needed for browser-semantic regression checks")
+def test_browser_freshness_preserves_full_width_sequence_and_source_identity():
+    cases = [
+        ({"source_instance": 7, "sequence": 12, "gateway_session": 2}, {"source_instance": 7, "sequence": 11, "gateway_session": 2}),
+        ({"source_instance": 7, "sequence": 11, "gateway_session": 2}, {"source_instance": 7, "sequence": 11, "gateway_session": 2}),
+        ({"source_instance": 7, "sequence": 10000000000000000, "gateway_session": 2}, {"source_instance": 7, "sequence": 9999999999999999, "gateway_session": 2}),
+        ({"source_instance": 7, "sequence": (1 << 64) - 1, "gateway_session": 2}, {"source_instance": 7, "sequence": (1 << 64) - 2, "gateway_session": 2}),
+        ({"source_instance": 8, "sequence": 12, "gateway_session": 2}, {"source_instance": 7, "sequence": 11, "gateway_session": 2}),
+        ({"source_instance": 7, "sequence": 12, "gateway_session": 1}, {"source_instance": 7, "sequence": 11, "gateway_session": 2}),
+    ]
+    def safe(value):
+        if isinstance(value, dict): return {k: safe(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)): return [safe(v) for v in value]
+        return str(value) if type(value) is int and value > (1 << 53) - 1 else value
+    program = "const fs=require('node:fs'), s=require(process.argv[1]); const cases=JSON.parse(fs.readFileSync(0,'utf8')); console.log(JSON.stringify(cases.map(([a,b])=>s.classify(a,b))));"
+    result = subprocess.run(["node", "-e", program, str(ROOT / "src/interleave/assets/semantics.js")],
+                            input=json.dumps(safe(cases)), text=True, capture_output=True, check=True)
+    assert json.loads(result.stdout) == ["fresh", "historical", "fresh", "fresh", "wrong_source", "wrong_session"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is needed for browser-semantic regression checks")
+def test_trace_classifies_each_sample_using_its_own_session_boundary():
+    program = """const s=require(process.argv[1]);
+const observations={publisher_boundary:{source_instance:7,sequence:11,gateway_session:2},
+publisher_boundaries:[{source_instance:7,sequence:9,gateway_session:1},{source_instance:7,sequence:11,gateway_session:2}]};
+const samples=[{source_instance:7,sequence:10,gateway_session:1},{source_instance:7,sequence:10,gateway_session:2}];
+console.log(JSON.stringify(samples.map(a=>s.classify(a,s.boundaryFor(a,observations)))));"""
+    result = subprocess.run(["node", "-e", program, str(ROOT / "src/interleave/assets/semantics.js")],
+                            capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == ["fresh", "historical"]
+
+
 @pytest.mark.parametrize("corruption", ["incomplete_fixed_example", "empty_journals", "replay_denominator", "missing_bound"])
 def test_review_rejects_plausible_but_unsupported_success_claims(acceptance, tmp_path, corruption):
     source = tmp_path / "input"; shutil.copytree(acceptance, source)
