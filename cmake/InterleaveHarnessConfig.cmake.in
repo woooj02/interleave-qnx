@@ -1,0 +1,13 @@
+@PACKAGE_INIT@
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "@CMAKE_SYSTEM_NAME@")
+    message(FATAL_ERROR "Interleave harness was built for @CMAKE_SYSTEM_NAME@; install a matching target SDK")
+endif()
+if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "@CMAKE_SYSTEM_PROCESSOR@")
+    message(FATAL_ERROR "Interleave harness architecture differs from the client toolchain")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/InterleaveHarnessTargets.cmake")
+set(_INTERLEAVE_HELPERS "@PACKAGE_CMAKE_INSTALL_DATADIR@/interleave-harness")
+include("${_INTERLEAVE_HELPERS}/InterleaveApplication.cmake")
+check_required_components(InterleaveHarness)

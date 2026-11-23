@@ -1,0 +1,54 @@
+{
+  "repository": "eclipse-score/communication",
+  "upstream_pr": "https://github.com/eclipse-score/communication/pull/1553",
+  "files": [
+    {
+      "variant": "before",
+      "commit": "6fa4cceaa6bfc2ff981362eea8d59b12aab10b11",
+      "path": "score/mw/com/impl/bindings/lola/rollback_synchronization.h",
+      "sha256": "a394354bb9eb1534a6f510b79c485e104400c755d839a90a441d32999e44415c"
+    },
+    {
+      "variant": "before",
+      "commit": "6fa4cceaa6bfc2ff981362eea8d59b12aab10b11",
+      "path": "score/mw/com/impl/bindings/lola/rollback_synchronization.cpp",
+      "sha256": "535fb318305da1e7fa82ae9b1c8f9b93bdf30d49ca19b90286f67bea28ef51e3"
+    },
+    {
+      "variant": "before",
+      "commit": "6fa4cceaa6bfc2ff981362eea8d59b12aab10b11",
+      "path": "LICENSE",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "variant": "before",
+      "commit": "6fa4cceaa6bfc2ff981362eea8d59b12aab10b11",
+      "path": "NOTICE",
+      "sha256": "32803fc594989782008a20d853b634f5e4bd47afeb15aaf898f521481e33b177"
+    },
+    {
+      "variant": "after",
+      "commit": "5b1901a90eff7ede68a7358bbcdcdd60b40e2ca2",
+      "path": "score/mw/com/impl/bindings/lola/rollback_synchronization.h",
+      "sha256": "ae5ded2892781d10c9c052fc72b5e66f7af6c0da1cb6e6a66be36d26b4b60f27"
+    },
+    {
+      "variant": "after",
+      "commit": "5b1901a90eff7ede68a7358bbcdcdd60b40e2ca2",
+      "path": "score/mw/com/impl/bindings/lola/rollback_synchronization.cpp",
+      "sha256": "2dbe33181e3570e6e70dae477f9b913c9528bb7bfc91d206df1bcd235c628bec"
+    },
+    {
+      "variant": "after",
+      "commit": "5b1901a90eff7ede68a7358bbcdcdd60b40e2ca2",
+      "path": "LICENSE",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "variant": "after",
+      "commit": "5b1901a90eff7ede68a7358bbcdcdd60b40e2ca2",
+      "path": "NOTICE",
+      "sha256": "32803fc594989782008a20d853b634f5e4bd47afeb15aaf898f521481e33b177"
+    }
+  ]
+}

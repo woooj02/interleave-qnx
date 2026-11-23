@@ -14,6 +14,29 @@ rollback registry before and after its known fix. The
 [frozen requirements and verification matrix](docs/requirements.md) define scope
 and distinguish implemented source from verified target behavior.
 
+## Who this helps
+
+An integration engineer testing an embedded service's recovery needs to know
+whether the replacement handles surviving state correctly. A restarted gateway
+can look healthy while forwarding an old sample as fresh. Interleave makes the
+contract, restart placement and caller order explicit, retains a counterexample,
+and checks the proposed repair under the same bounded campaign.
+
+QNX makes this a relevant native test: its services run in isolated processes,
+and a failed service can often be restarted while the OS continues. The
+[QNX architecture guide](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.user_guide/topic/os_intro_Unique.html)
+describes that recovery model. Interleave exercises the QNX application and
+messaging path directly; its checkpoints control a declared execution projection.
+It does not establish production deadline guarantees, application safety
+certification or exhaustive kernel scheduling coverage.
+
+Systematic concurrency testing and replay have established prior art, including
+[CHESS](https://www.microsoft.com/en-us/research/publication/chess-a-systematic-testing-tool-for-concurrent-software/).
+Interleave's contribution is the QNX recovery workflow: searched process restart,
+publisher-owned session contracts, checked witnesses and reusable native control.
+The algorithm is not claimed as new, and no superiority over a random scheduler
+is claimed without a matched comparison.
+
 ## What works now
 
 The default backend runs compiled applications in **real processes**. The search
@@ -34,6 +57,7 @@ remain green.
 | Persistent SSH transport and versioned target deployment | Native acceptance passed over SSH with matching runner hashes |
 | Instrumented kernel capture | 20 native replays corroborated by process lifetimes, restart signal/order, and IPC grant order; decoder limitations below |
 | Offline evidence review | Six connected stages, scrubbed actor timeline, raw evidence downloads and hashes; rejects mismatched provenance and replay counts |
+| Installable C++ harness and standalone client | Relocated SDK builds a separate registry client on Linux and QNX; native search finds the known race, replay is 20/20, repair is clean through k=2 |
 
 **Linux results do not establish QNX execution.** The `qnx-ssh` backend rejects
 a Linux runner. Every report and witness records the execution platform.
@@ -162,6 +186,13 @@ A sample committed after capture, including during the handshake, is fresh for
 that session. The ledger receives publisher observations directly through the
 control transport, independently of the gateway. The repaired gateway must
 deliver post-boundary data; dropping everything cannot pass.
+
+To integrate another component into one of these existing contract profiles,
+install the [native harness SDK](docs/native-harness.md) and provide a worker
+adapter in a separate CMake project. The
+[standalone registry client](examples/registry-client) uses that interface
+without compiling coordinator source or changing the host engine. This example
+is authored here and does not establish external user adoption.
 
 The older threaded fixture is available with `--backend threaded`. It begins
 after a modeled restart and does not satisfy process-restart requirements.
@@ -296,8 +327,13 @@ uncorrelated; the separate `correlation.json` records the checks and limits.
   `Server::receive` uses `MsgReceive`; `Server::reply` uses `MsgReply`. Receive
   handles retain full-width `rcvid_t`. Control channels omit `_NTO_CHF_UNBLOCK`.
 - `native/process/runner.cpp`: actor/trial/incarnation/occurrence validation,
-  scheduling, actual process restart, source-authorized observations, and both
-  registry variants.
+  scheduling, actual process restart, and source-authorized observations. It is
+  built once as the installable coordinator library.
+- `native/process/default_application.cpp`: publisher, gateway, consumer and
+  registry adapters, including the deliberate gateway defect and repair.
+- `native/process/harness.hpp`: application/worker source interface;
+  `cmake/InterleaveApplication.cmake` builds separately maintained clients with
+  client and harness source fingerprints.
 - `native/process/state.hpp`: `shm_open`/`mmap` ring reattachment, process-shared
   synchronization, ownership, and abort cleanup.
 - `native/process/control_probe.cpp`: actual timeout, late-reply rejection,

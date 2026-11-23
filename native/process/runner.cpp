@@ -1,8 +1,5 @@
-#include "protocol.hpp"
-#include "state.hpp"
+#include "harness.hpp"
 #include "digest.hpp"
-#include "build_metadata.hpp"
-#include "score/mw/com/impl/bindings/lola/rollback_synchronization.h"
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -24,11 +21,6 @@ using namespace interleave::process;
 using json = nlohmann::json;
 
 namespace {
-#ifdef FIXED_REVISION
-constexpr bool Fixed = true;
-#else
-constexpr bool Fixed = false;
-#endif
 volatile sig_atomic_t Interrupted = 0;
 void interrupted(int) { Interrupted = 1; }
 
@@ -37,203 +29,12 @@ json sample_json(const Frame& frame) {
             {"value", frame.value}, {"gateway_session", frame.session}};
 }
 
-Frame sample_frame(Event event, Sample sample) {
-    Frame frame;
-    frame.event = event; frame.source = sample.source; frame.sequence = sample.sequence;
-    frame.value = sample.value; frame.session = sample.session;
-    return frame;
-}
-
-struct WorkerConfig {
-    std::string role, memory;
-    std::uint64_t trial = 0, incarnation = 1;
-    pid_t server = 0;
-    int channel = -1;
-    unsigned max_restarts = 1;
-    std::array<int, 4> descriptors{{-1, -1, -1, -1}};
-    Client client(unsigned actor) const {
-        return Client(actor, trial, incarnation, descriptors.at(actor), server, channel);
-    }
-};
-
 void park(SharedState& state) {
     Lock lock(state);
     while (!state.worker_release) lock.wait();
 }
 
-void publisher(const WorkerConfig& config, SharedState& state) {
-    auto client = config.client(2);
-    {
-        Lock lock(state);
-        state.publisher_pid = getpid();
-        state.ring[state.ring_count++] = {7, 9, 0, 10};
-        state.boundary = 9; state.boundary_source = 7; state.boundary_session = 1;
-    }
-    client.observe(sample_frame(Event::Published, {7, 9, 0, 10}));
-    client.observe(sample_frame(Event::Boundary, {7, 9, 1, 0}));
-    {
-        Lock lock(state);
-        state.ring[state.ring_count++] = {7, 10, 0, 20};
-    }
-    client.arrive(Point::FirstCommit, sample_frame(Event::Published, {7, 10, 0, 20}));
-    {
-        Lock lock(state);
-        state.ring[state.ring_count++] = {7, 11, 0, 40};
-    }
-    client.arrive(Point::Capture, sample_frame(Event::Published, {7, 11, 0, 40}));
-    Frame boundary;
-    {
-        Lock lock(state);
-        if (state.requested_session) {
-            state.boundary = state.ring[state.ring_count - 1].sequence;
-            state.boundary_source = 7;
-            state.boundary_session = state.requested_session;
-        }
-        boundary = sample_frame(Event::Boundary, {7, state.boundary, state.boundary_session, 0});
-    }
-    client.arrive(Point::Captured, boundary);
-    {
-        Lock lock(state);
-        state.ring[state.ring_count++] = {7, 12, 0, 80};
-    }
-    client.arrive(Point::DuringHandshake, sample_frame(Event::Published, {7, 12, 0, 80}));
-    {
-        Lock lock(state);
-        state.replied_session = state.boundary_session;
-        state.publisher_done = 1;
-    }
-    client.done();
-}
-
-void gateway(const WorkerConfig& config, SharedState& state) {
-    {
-        Lock lock(state);
-        state.gateway_pid = getpid(); state.gateway_session = config.incarnation;
-        state.gateway_source = config.incarnation == 1 ? 7 : 0;
-        state.cursor = config.incarnation == 1 ? 10 : 0;
-        state.ready = config.incarnation == 1;
-    }
-    std::exception_ptr failure;
-    std::mutex error_mutex;
-    auto guarded = [&](auto function) {
-        return std::thread([&, function] {
-            try { function(); }
-            catch (...) { std::lock_guard<std::mutex> lock(error_mutex); failure = std::current_exception(); }
-        });
-    };
-    auto activation = guarded([&] {
-        auto client = config.client(0);
-        if (config.incarnation == 1) {
-            client.arrive(Point::OldActive);
-        } else {
-            client.arrive(Point::RequestBoundary);
-            { Lock lock(state); state.requested_session = config.incarnation; }
-            client.arrive(Point::InstallSession);
-            {
-                Lock lock(state);
-                state.gateway_source = state.boundary_source;
-                if (Fixed) state.cursor = state.boundary;
-                state.ready = 1;
-            }
-            client.arrive(Point::Ready);
-            if (!Fixed) { Lock lock(state); state.cursor = state.boundary; }
-            client.arrive(Point::ActivationComplete);
-        }
-        client.done();
-    });
-    auto forwarder = guarded([&] {
-        auto client = config.client(1);
-        while (true) {
-            client.arrive(Point::ForwardRead);
-            Lock lock(state);
-            Sample sample{};
-            if (!next_sample(state, sample)) {
-                require(state.publisher_done, "forwarder_granted_without_data");
-                break;
-            }
-            state.packet = sample; state.packet_pending = 1; state.packet_acknowledged = 0;
-            pthread_cond_broadcast(&state.changed);
-            while (!state.packet_acknowledged) lock.wait();
-            state.cursor = sample.sequence;
-        }
-        client.done();
-    });
-    activation.join(); forwarder.join();
-    if (failure) std::rethrow_exception(failure);
-}
-
-void consumer(const WorkerConfig& config, SharedState& state) {
-    auto client = config.client(3);
-    { Lock lock(state); state.consumer_pid = getpid(); state.consumer_ready = 1; }
-    client.observe({});
-    while (true) {
-        Sample sample{};
-        unsigned health = 0;
-        {
-            Lock lock(state);
-            while (!state.packet_pending && !state.consumer_shutdown) lock.wait();
-            if (!state.packet_pending) break;
-            sample = state.packet;
-            health = (state.publisher_pid > 0 && kill(state.publisher_pid, 0) == 0 ? 1u : 0u) |
-                     (state.gateway_pid > 0 && kill(state.gateway_pid, 0) == 0 ? 2u : 0u) | 4u;
-        }
-        Frame event = sample_frame(Event::Consumed, sample);
-        event.health = health;
-        client.observe(event);
-        {
-            Lock lock(state);
-            state.packet_pending = 0; state.packet_acknowledged = 1;
-            pthread_cond_broadcast(&state.changed);
-        }
-    }
-    client.done();
-}
-
-void registry(const WorkerConfig& config, SharedState& state) {
-    using namespace score::mw::com::impl::lola;
-    RollbackSynchronization synchronization;
-    const SkeletonInstanceIdentifier instance{1, 1};
-    std::array<bool, 2> active{{true, true}}, marked{{false, false}};
-    unsigned preparations = 0;
-    std::exception_ptr failure;
-    std::mutex error_mutex;
-    auto caller = [&](unsigned actor) {
-        try {
-            auto client = config.client(actor);
-            client.arrive(Point::BeforeEntry);
-#ifdef FIXED_REVISION
-            auto& entry = synchronization.GetEntry(instance);
-#else
-            auto [mutex, existed] = synchronization.GetMutex(instance);
-#endif
-            client.arrive(Point::EntryObtained);
-            {
-#ifdef FIXED_REVISION
-                std::lock_guard<std::mutex> lock(entry.mutex);
-                bool prepare = !entry.rollback_prepared;
-                entry.rollback_prepared = true;
-#else
-                std::lock_guard<std::mutex> lock(mutex);
-                bool prepare = !existed;
-#endif
-                if (prepare) { ++preparations; marked = active; }
-                for (unsigned i = 0; i < 2; ++i) {
-                    if (active[i] && marked[i]) { active[i] = false; marked[i] = false; break; }
-                }
-            }
-            client.arrive(Point::RollbackComplete);
-            client.done();
-        } catch (...) { std::lock_guard<std::mutex> lock(error_mutex); failure = std::current_exception(); }
-    };
-    std::thread first([&] { caller(0); }), second([&] { caller(1); });
-    first.join(); second.join();
-    if (failure) std::rethrow_exception(failure);
-    Lock lock(state);
-    state.preparations = preparations;
-    state.remaining_logs = static_cast<unsigned>(active[0]) + static_cast<unsigned>(active[1]);
-}
-
-int worker(int argc, char** argv) {
+int worker(int argc, char** argv, const Application& application) {
     require(argc == 24, "invalid_worker_arguments");
     std::map<std::string, std::string> args;
     for (int i = 2; i < argc; i += 2) require(args.emplace(argv[i], argv[i+1]).second, "duplicate_worker_argument");
@@ -248,11 +49,7 @@ int worker(int argc, char** argv) {
             "shared_memory_identity_mismatch");
     try {
         Memory memory(config.memory, false);
-        if (config.role == "publisher") publisher(config, memory.state());
-        else if (config.role == "gateway") gateway(config, memory.state());
-        else if (config.role == "consumer") consumer(config, memory.state());
-        else if (config.role == "registry") registry(config, memory.state());
-        else throw std::runtime_error("unsupported_worker_role");
+        application.run_worker(config, memory.state());
         park(memory.state());
     } catch (...) {
         // Every worker error invalidates the whole trial. Retire only this
@@ -285,6 +82,7 @@ struct Actor {
 struct Child { pid_t pid; bool reaped = false; };
 
 class Trial {
+    const Application& application_;
     std::string executable_;
     const json request_;
     unsigned count_;
@@ -432,8 +230,8 @@ class Trial {
         return true;
     }
 public:
-    Trial(std::string executable, json request)
-        : executable_(std::move(executable)), request_(std::move(request)),
+    Trial(std::string executable, json request, const Application& application)
+        : application_(application), executable_(std::move(executable)), request_(std::move(request)),
           count_(request_.at("scenario") == "gateway" ? 3u : 2u), trial_(request_.at("trial_id").get<std::uint64_t>()),
           restarts_(integer(request_.at("max_restarts"), 0, 1)), restart_at_(integer(request_.at("restart_at"), 0, 2)),
           bound_(integer(request_.at("bound"), 0, 2)), depth_(integer(request_.at("max_grants"), 1, 1000)),
@@ -449,7 +247,7 @@ public:
             constraints_.emplace(index, static_cast<unsigned>(integer(item.value(), 0, static_cast<int>(count_ - 1))));
         }
         result_ = {{"schema_version", 1}, {"platform", Platform}, {"control_transport", ControlTransport},
-            {"scenario", request_["scenario"]}, {"variant", Fixed ? "fixed" : "faulty"}, {"status", "complete"},
+            {"scenario", request_["scenario"]}, {"variant", application_.variant}, {"status", "complete"},
             {"trial_id", trial_}, {"completion_policy", CompletionPolicy}, {"restart_kind", "process"},
             {"restarts", 0}, {"fault_decisions", json::array()}, {"decisions", json::array()},
             {"observations", {{"publications", json::array()}, {"publisher_boundaries", json::array()},
@@ -543,33 +341,39 @@ public:
     }
 };
 
-json describe(const std::string& executable) {
+json describe(const std::string& executable, const Application& application) {
     utsname os{};
     require(uname(&os) == 0, "os_identity_unavailable");
     return {{"platform", Platform}, {"control_transport", ControlTransport}, {"completion_policy", CompletionPolicy},
         {"receive_handle_bytes", sizeof(ReceiveHandle)},
-        {"variant", Fixed ? "fixed" : "faulty"}, {"runner_sha256", sha256_file(executable)},
-        {"source_manifest", json::parse(INTERLEAVE_SOURCE_MANIFEST)}, {"compiler", __VERSION__},
+        {"variant", application.variant}, {"application", application.name}, {"harness_api_version", HarnessApiVersion}, {"runner_sha256", sha256_file(executable)},
+        {"source_manifest", json::parse(application.source_manifest)}, {"compiler", __VERSION__},
         {"system", os.sysname}, {"release", os.release}, {"architecture", os.machine},
-        {"capabilities", {"registry", "gateway", "searched-restart-placement", "publisher-capture", "separate-processes"}}};
+        {"profiles", application.profiles}, {"capabilities", {"checkpoint-control", "separate-processes"}}};
 }
 }  // namespace
 
-int main(int argc, char** argv) {
+int interleave::process::run_application(int argc, char** argv, const Application& application) {
     try {
-        if (argc > 1 && std::string(argv[1]) == "--worker") return worker(argc, argv);
+        require(application.api_version == HarnessApiVersion && application.run_worker &&
+                application.name && application.name[0] && application.variant && application.source_manifest &&
+                (std::string(application.variant) == "faulty" || std::string(application.variant) == "fixed") &&
+                application.profiles > 0 && application.profiles <= (RegistryProfile | GatewayProfile),
+                "invalid_application_descriptor");
+        require(json::parse(application.source_manifest).is_object(), "invalid_application_provenance");
+        if (argc > 1 && std::string(argv[1]) == "--worker") return worker(argc, argv, application);
         char* resolved = realpath(argv[0], nullptr);
         require(resolved != nullptr, "runner_path_unavailable");
         std::string executable(resolved); free(resolved);
         if (argc == 2 && std::string(argv[1]) == "--describe") {
-            std::cout << describe(executable).dump() << '\n'; return 0;
+            std::cout << describe(executable, application).dump() << '\n'; return 0;
         }
         if (argc == 3 && std::string(argv[1]) == "--digest") {
             std::cout << sha256_file(argv[2]) << '\n'; return 0;
         }
         require(argc == 2 && std::string(argv[1]) == "--serve", "use_serve_or_describe");
         signal(SIGTERM, interrupted); signal(SIGINT, interrupted);
-        const json metadata = describe(executable);
+        const json metadata = describe(executable, application);
         struct stat original{};
         require(stat(executable.c_str(), &original) == 0, "runner_identity_unavailable");
         std::string line;
@@ -595,7 +399,10 @@ int main(int argc, char** argv) {
                             current.st_mtim.tv_sec == original.st_mtim.tv_sec && current.st_mtim.tv_nsec == original.st_mtim.tv_nsec &&
                             current.st_ctim.tv_sec == original.st_ctim.tv_sec && current.st_ctim.tv_nsec == original.st_ctim.tv_nsec,
                             "runner_changed_during_session");
-                    Trial trial(executable, request);
+                    require((request.at("scenario") == "registry" && (application.profiles & RegistryProfile)) ||
+                            (request.at("scenario") == "gateway" && (application.profiles & GatewayProfile)),
+                            "unsupported_application_profile");
+                    Trial trial(executable, request, application);
                     response["trial"] = trial.run();
                     response["trial"]["runner_sha256"] = metadata["runner_sha256"];
                     response["trial"]["source_manifest"] = metadata["source_manifest"];

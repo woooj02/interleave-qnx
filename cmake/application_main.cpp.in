@@ -1,0 +1,12 @@
+#include <interleave/harness.hpp>
+#include "application_metadata.hpp"
+
+void interleave_worker(const interleave::process::WorkerConfig&,
+                       interleave::process::SharedState&);
+
+int main(int argc, char** argv) {
+    using namespace interleave::process;
+    const Application application{HarnessApiVersion, "@APP_NAME@", "@APP_VARIANT@",
+        INTERLEAVE_APPLICATION_MANIFEST, @profile_mask@, interleave_worker};
+    return run_application(argc, argv, application);
+}
