@@ -1,0 +1,13 @@
+schema_version: 1
+scenario: coid
+variant: faulty
+contract: live-connection
+faults:
+  restart_placements: [0, 1]
+bounds:
+  max_preemptions: 2
+  max_grants: 12
+  max_trials: 100
+  max_seconds: 90
+  trial_timeout: 10
+  max_restarts: 1

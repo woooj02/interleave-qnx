@@ -196,7 +196,7 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
     legacy = platform == "host-threaded"
     if not legacy:
         _require(isinstance(report.get("source_manifest"), dict) and report["source_manifest"], name, "Missing source provenance")
-    placements = [None] if legacy else list(campaign.restart_placements or (0, 2)) if campaign.max_restarts else [0]
+    placements = [None] if legacy else list(campaign.fault_placements)
     _require(isinstance(report.get("fault_placement_domain"), list)
              and (legacy or all(_integer(p, 0, 2) for p in report["fault_placement_domain"]))
              and _same(report["fault_placement_domain"], placements) and report.get("fault_search") is (not legacy),

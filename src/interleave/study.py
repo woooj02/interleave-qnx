@@ -30,7 +30,7 @@ def _write(path, value):
 
 def _identity(backend, campaign):
     fingerprint = backend.fingerprint(campaign)
-    metadata = backend.metadata[campaign.variant]
+    metadata = backend.metadata[("coid:" if campaign.scenario == "coid" else "") + campaign.variant]
     return {"schema_version": 1, "platform": backend.platform, "scenario": campaign.scenario,
             "variant": campaign.variant, "completion_policy": backend.completion_policy,
             "source_manifest": metadata["source_manifest"], "runner_sha256": fingerprint,
@@ -79,7 +79,7 @@ def _bounded(campaign, backend, directory):
 
 def _observed(files, prefix, identity, campaign, method, repetition, seed):
     """Recount each discovery trial and verify the actual decision policy."""
-    placements = list(campaign.restart_placements or (0, 2)) if campaign.max_restarts else [0]
+    placements = list(campaign.fault_placements)
     count = completed = 0
     hit = rule = incomplete = None
     durations = 0.0
@@ -187,7 +187,7 @@ def compare_schedulers(campaign, backend, output, *, repeats=24, budget=64, seed
     if backend.platform not in {"posix-process", "qnx"} or not getattr(backend, "supports_fault_search", False):
         raise ValueError("Scheduler comparisons require the real process backend")
     identity = _identity(backend, campaign)
-    if backend.metadata[campaign.variant].get("sampling_policy") != POLICY:
+    if backend.metadata[("coid:" if campaign.scenario == "coid" else "") + campaign.variant].get("sampling_policy") != POLICY:
         raise ValueError("Rebuild and deploy a runner supporting seeded eligible-actor sampling")
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
@@ -247,7 +247,7 @@ def audit_study(path):
             _require(identity.get("target", {}).get("system") == "QNX" and identity["target"].get("release", "").startswith("8.")
                      and identity.get("control_transport") == "qnx-msgsend", path.name, "Missing QNX 8 identity")
         warmups = 0
-        placements = list(campaign.restart_placements or (0, 2)) if campaign.max_restarts else [0]
+        placements = list(campaign.fault_placements)
         for event in files.journal("warmup.jsonl"):
             placement = placements[warmups % len(placements)]
             _require(event.get("bound") == 0 and event.get("restart_at") == placement, "warmup.jsonl", "Warm-up policy differs")

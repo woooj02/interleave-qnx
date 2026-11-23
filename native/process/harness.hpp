@@ -7,6 +7,7 @@ namespace interleave::process {
 constexpr unsigned HarnessApiVersion = 1;
 constexpr unsigned RegistryProfile = 1;
 constexpr unsigned GatewayProfile = 2;
+constexpr unsigned CoidProfile = 4;
 
 struct WorkerConfig {
     std::string role, memory;

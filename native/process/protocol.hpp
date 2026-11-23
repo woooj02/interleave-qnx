@@ -28,7 +28,8 @@ enum class Event : unsigned { None, Published, Boundary, Consumed };
 enum class Point : unsigned {
     None, OldActive, RequestBoundary, InstallSession, Ready, ActivationComplete,
     ForwardRead, FirstCommit, Capture, Captured, DuringHandshake,
-    BeforeEntry, EntryObtained, RollbackComplete
+    BeforeEntry, EntryObtained, RollbackComplete,
+    CoidArm, CoidReceive, CoidCleanup, CoidReconnect
 };
 
 inline const char* point_name(Point point) {
@@ -46,6 +47,10 @@ inline const char* point_name(Point point) {
     case Point::BeforeEntry: return "proxy.before_entry";
     case Point::EntryObtained: return "proxy.entry_obtained";
     case Point::RollbackComplete: return "proxy.rollback_complete";
+    case Point::CoidArm: return "notification.arm";
+    case Point::CoidReceive: return "notification.before_receive";
+    case Point::CoidCleanup: return "notification.before_cleanup";
+    case Point::CoidReconnect: return "reconnector.before_replace";
     default: return "none";
     }
 }

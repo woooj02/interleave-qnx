@@ -1,6 +1,7 @@
 #include "harness.hpp"
 #include "sampling.hpp"
 #include "digest.hpp"
+#include "coid_observer.hpp"
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -87,6 +88,7 @@ class Trial {
     std::string executable_;
     const json request_;
     unsigned count_;
+    bool coid_;
     std::uint64_t trial_;
     unsigned restarts_, restart_at_, bound_, depth_;
     Clock::time_point deadline_;
@@ -100,6 +102,9 @@ class Trial {
     unsigned preemptions_ = 0;
     bool restarted_ = false, observer_ready_ = false;
     json result_;
+    pid_t coid_old_pid_ = 0, coid_new_pid_ = 0;
+    int coid_old_channel_ = -1, coid_new_channel_ = -1, coid_original_ = -1;
+    bool coid_setup_ = false;
 
     pid_t spawn(const std::string& role, std::vector<unsigned> actors, unsigned incarnation) {
         for (unsigned actor : actors) server_.prepare(actor);
@@ -145,6 +150,28 @@ class Trial {
         return status;
     }
     void restart() {
+        if (coid_) {
+            require(kill(coid_old_pid_, SIGKILL) == 0, "endpoint_termination_failed");
+            int status = reap(coid_old_pid_);
+            require(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL, "endpoint_not_terminated_by_fault");
+            coid_new_pid_ = spawn("coid-peer", {}, 2);
+            {
+                Lock lock(memory_.state());
+                auto& state = memory_.state();
+                state.coid_new_pid = coid_new_pid_; state.coid_dead = 1;
+                while (!state.coid_new_ready) lock.wait();
+                coid_new_channel_ = state.coid_new_channel;
+            }
+            // Wait for the replacement's shared-memory attachment before seal().
+            // The notification/reconnector actors survive; previous_ is retained.
+            result_["fault_decisions"].push_back({{"action", "restart"}, {"placement_grant", restart_at_},
+                {"preemption_cost", 0}, {"retired_incarnation", 1}, {"replacement_incarnation", 2},
+                {"terminated_pid", coid_old_pid_}, {"replacement_pid", coid_new_pid_}, {"signal", SIGKILL},
+                {"retired_requests", json::array()}, {"role", "server_endpoint"}});
+            result_["processes"]["replacement_endpoint"] = coid_new_pid_;
+            result_["restarts"] = 1; restarted_ = true;
+            return;
+        }
         pid_t old = actors_[0].pid;
         require(kill(old, SIGKILL) == 0, "gateway_termination_failed");
         int status = reap(old);
@@ -223,6 +250,8 @@ class Trial {
         Point point = actors_[actor].pending->frame.point;
         Lock lock(memory_.state());
         auto& state = memory_.state();
+        if (point == Point::CoidReceive) return state.coid_dead;
+        if (point == Point::CoidReconnect) return state.coid_armed && (!restarts_ || state.coid_dead);
         if (point == Point::InstallSession) return state.replied_session == actors_[actor].incarnation;
         if (point == Point::Capture) return state.requested_session == 2 || restarts_ == 0;
         if (point == Point::ForwardRead) {
@@ -231,16 +260,59 @@ class Trial {
         }
         return true;
     }
+    void connection_setup() {
+#ifdef __QNXNTO__
+        Lock lock(memory_.state());
+        const auto& state = memory_.state();
+        coid_original_ = state.coid_original; coid_old_channel_ = state.coid_old_channel;
+        result_["observations"]["connection_before"] = connection_snapshot(actors_[0].pid, coid_original_);
+        result_["observations"]["endpoint_before"] = endpoint_snapshot(coid_old_pid_, coid_old_channel_, 1);
+        coid_setup_ = true;
+#else
+        throw std::runtime_error("connection_profile_requires_qnx");
+#endif
+    }
+    void connection_result() {
+#ifdef __QNXNTO__
+        Lock lock(memory_.state());
+        const auto& state = memory_.state();
+        pid_t endpoint = restarts_ ? coid_new_pid_ : coid_old_pid_;
+        int channel = restarts_ ? coid_new_channel_ : coid_old_channel_;
+        int coid = restarts_ ? state.coid_replacement : coid_original_;
+        auto& data = result_["observations"];
+        data["connection_after"] = connection_snapshot(actors_[0].pid, coid);
+        data["endpoint_after"] = endpoint_snapshot(endpoint, channel, restarts_ ? 2 : 1);
+        data["owner_alive"] = kill(actors_[0].pid, 0) == 0;
+        data["reconnection_completed"] = state.coid_reconnected != 0;
+        data["notification"] = nullptr;
+        if (restarts_) {
+            require(state.coid_pulse_seen == 1, "kernel_notification_not_observed");
+            data["notification"] = {{"code", state.coid_pulse_code}, {"coid", state.coid_pulse_value},
+                {"query_return", state.coid_pulse_query}, {"after_reconnect", state.coid_after_reconnect != 0},
+                {"detach_attempted", state.coid_detach_attempted != 0},
+                {"detach_return", state.coid_detach_attempted ? json(state.coid_detach_return) : json(nullptr)},
+                {"detach_errno", state.coid_detach_errno}};
+        }
+#else
+        throw std::runtime_error("connection_profile_requires_qnx");
+#endif
+    }
 public:
     Trial(std::string executable, json request, const Application& application)
         : application_(application), executable_(std::move(executable)), request_(std::move(request)),
-          count_(request_.at("scenario") == "gateway" ? 3u : 2u), trial_(request_.at("trial_id").get<std::uint64_t>()),
+          count_(request_.at("scenario") == "gateway" ? 3u : 2u), coid_(request_.at("scenario") == "coid"),
+          trial_(request_.at("trial_id").get<std::uint64_t>()),
           restarts_(integer(request_.at("max_restarts"), 0, 1)), restart_at_(integer(request_.at("restart_at"), 0, 2)),
           bound_(integer(request_.at("bound"), 0, 2)), depth_(integer(request_.at("max_grants"), 1, 1000)),
           deadline_(Clock::now() + std::chrono::milliseconds(integer(request_.at("timeout_ms"), 100, 86400000))),
           memory_("/interleave-" + std::to_string(getpid()) + "-" + std::to_string(trial_), true) {
-        require(request_.at("scenario") == "gateway" || request_.at("scenario") == "registry", "unsupported_scenario");
-        require(request_.at("contract") == (count_ == 3 ? "fresh-only" : "rollback-complete"), "unsupported_contract");
+        require(request_.at("scenario") == "gateway" || request_.at("scenario") == "registry" || coid_, "unsupported_scenario");
+        require(request_.at("contract") == (coid_ ? "live-connection" : count_ == 3 ? "fresh-only" : "rollback-complete"), "unsupported_contract");
+#ifndef __QNXNTO__
+        require(!coid_, "connection_profile_requires_qnx");
+#endif
+        require(!coid_ || restart_at_ <= 1, "unsupported_connection_fault_placement");
+        require(request_.at("scenario") != "registry" || restarts_ == 0, "registry_cannot_restart");
         require(trial_ > 0 && request_.at("trial_id").is_number_unsigned(), "invalid_trial_identity");
         require(request_.at("constraints").is_object(), "invalid_constraints");
         if (request_.contains("sampling_seed")) {
@@ -260,6 +332,10 @@ public:
             {"observations", {{"publications", json::array()}, {"publisher_boundaries", json::array()},
                                {"consumer_samples", json::array()}}},
             {"consumer_execution", "separate observer process; synchronous data acknowledgement within a forwarder grant"}};
+        if (coid_) {
+            result_["observations"] = json::object();
+            result_["consumer_execution"] = "separate coordinator queries the manager's kernel connection table and probes the server endpoint";
+        }
         if (sampler_) {
             result_["completion_policy"] = SamplingPolicy;
             result_["sampling_seed"] = request_["sampling_seed"];
@@ -275,7 +351,12 @@ public:
     json run() {
         auto started = Clock::now();
         try {
-            if (count_ == 3) {
+            if (coid_) {
+                coid_old_pid_ = spawn("coid-peer", {}, 1);
+                { Lock lock(memory_.state()); memory_.state().coid_old_pid = coid_old_pid_; }
+                result_["processes"]["initial_endpoint"] = coid_old_pid_;
+                result_["processes"]["connection_manager"] = spawn("coid-manager", {0, 1}, 1);
+            } else if (count_ == 3) {
                 result_["processes"]["consumer"] = spawn("consumer", {3}, 1);
                 result_["processes"]["publisher"] = spawn("publisher", {2}, 1);
                 result_["processes"]["initial_gateway"] = spawn("gateway", {0, 1}, 1);
@@ -285,12 +366,13 @@ public:
             }
             while (true) {
                 while (!stable()) receive();
+                if (coid_ && !coid_setup_) connection_setup();
                 // No future reattachment after this point; mappings survive the
                 // unlink and disappear even if the coordinator subsequently dies.
-                if (count_ == 2 || restarts_ == 0 || restarted_) memory_.seal();
+                if ((!coid_ && count_ == 2) || restarts_ == 0 || restarted_) memory_.seal();
                 if (finished()) break;
                 if (result_["decisions"].size() >= depth_) { result_["status"] = "depth_exhausted"; break; }
-                if (count_ == 3 && restarts_ && !restarted_ && result_["decisions"].size() == restart_at_) {
+                if ((count_ == 3 || coid_) && restarts_ && !restarted_ && result_["decisions"].size() == restart_at_) {
                     restart(); continue;
                 }
                 std::vector<unsigned> enabled_actors, choices;
@@ -323,6 +405,7 @@ public:
                 running_ = previous_ = static_cast<int>(chosen);
             }
             if (result_["status"] == "complete") {
+                if (coid_) connection_result();
                 require(!count_ || !restarts_ || restarted_, "required_restart_not_executed");
                 if (!constraints_.empty() && constraints_.rbegin()->first >= result_["decisions"].size())
                     result_["status"] = "invalid_schedule";
@@ -333,11 +416,15 @@ public:
                     while (!actors_[3].done) receive();
                 }
                 { Lock lock(memory_.state()); memory_.state().worker_release = 1; pthread_cond_broadcast(&memory_.state().changed); }
+#ifdef __QNXNTO__
+                if (coid_) require(peer_request(restarts_ ? coid_new_pid_ : coid_old_pid_,
+                    restarts_ ? coid_new_channel_ : coid_old_channel_, -1) == (restarts_ ? 2 : 1), "endpoint_shutdown_failed");
+#endif
                 for (auto& child : children_) if (!child.reaped) {
                     int status = reap(child.pid);
                     require(WIFEXITED(status) && WEXITSTATUS(status) == 0, "worker_failed");
                 }
-                if (count_ == 2) {
+                if (count_ == 2 && !coid_) {
                     Lock lock(memory_.state());
                     result_["observations"]["preparations"] = memory_.state().preparations;
                     result_["observations"]["remaining_active_logs"] = memory_.state().remaining_logs;
@@ -371,7 +458,7 @@ int interleave::process::run_application(int argc, char** argv, const Applicatio
         require(application.api_version == HarnessApiVersion && application.run_worker &&
                 application.name && application.name[0] && application.variant && application.source_manifest &&
                 (std::string(application.variant) == "faulty" || std::string(application.variant) == "fixed") &&
-                application.profiles > 0 && application.profiles <= (RegistryProfile | GatewayProfile),
+                application.profiles > 0 && !(application.profiles & ~(RegistryProfile | GatewayProfile | CoidProfile)),
                 "invalid_application_descriptor");
         require(json::parse(application.source_manifest).is_object(), "invalid_application_provenance");
         if (argc > 1 && std::string(argv[1]) == "--worker") return worker(argc, argv, application);
@@ -413,7 +500,8 @@ int interleave::process::run_application(int argc, char** argv, const Applicatio
                             current.st_ctim.tv_sec == original.st_ctim.tv_sec && current.st_ctim.tv_nsec == original.st_ctim.tv_nsec,
                             "runner_changed_during_session");
                     require((request.at("scenario") == "registry" && (application.profiles & RegistryProfile)) ||
-                            (request.at("scenario") == "gateway" && (application.profiles & GatewayProfile)),
+                            (request.at("scenario") == "gateway" && (application.profiles & GatewayProfile)) ||
+                            (request.at("scenario") == "coid" && (application.profiles & CoidProfile)),
                             "unsupported_application_profile");
                     Trial trial(executable, request, application);
                     response["trial"] = trial.run();

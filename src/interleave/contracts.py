@@ -1,4 +1,4 @@
-"""Check observed behavior against a publisher-side oracle."""
+"""Check observed behavior against publisher or independent kernel observations."""
 
 
 def _object(value, label):
@@ -37,15 +37,131 @@ def _session(record):
     return _uint(record.get("gateway_session", 1), "Gateway session", 1)
 
 
+def _signed(value, label, low=-1, high=(1 << 31) - 1):
+    if type(value) is not int or not low <= value <= high:
+        raise ValueError(label + " must be a bounded signed integer")
+    return value
+
+
+def _kernel_connection(value):
+    record = _object(value, "Kernel connection")
+    for field in ("owner_pid", "requested_coid", "server_pid", "server_channel", "flags", "dead_flag"):
+        _uint(record.get(field), "Kernel " + field, 1 if field in {"owner_pid", "dead_flag"} else 0)
+    _signed(record.get("returned_coid"), "Kernel lookup result")
+    return record
+
+
+def _live_endpoint(value, generation):
+    record = _object(value, "Independent endpoint probe")
+    for field in ("pid", "channel", "generation", "observer_reply"):
+        _uint(record.get(field), "Endpoint " + field, 1 if field == "pid" else 0)
+    if (type(record.get("alive")) is not bool or not record["alive"]
+            or record["generation"] != generation or record["observer_reply"] != generation):
+        raise ValueError("Independent probe does not establish the expected live endpoint")
+    return record
+
+
+def _connected(connection, endpoint):
+    # ConnectServerInfo may return the next higher coid. A positive result is
+    # insufficient, even if the connection happens to have the same server.
+    return (connection["returned_coid"] == connection["requested_coid"]
+            and connection["server_pid"] == endpoint["pid"]
+            and connection["server_channel"] == endpoint["channel"]
+            and not connection["flags"] & connection["dead_flag"])
+
+
+def _coid_violations(trial, data):
+    target = _object(trial.get("target"), "QNX target identity")
+    if (trial.get("platform") != "qnx" or trial.get("control_transport") != "qnx-msgsend"
+            or target.get("system") != "QNX" or type(target.get("release")) is not str
+            or not target["release"].startswith("8.")):
+        raise ValueError("Connection lifecycle evidence requires actual QNX 8 identity")
+    restarts = _uint(trial.get("restarts"), "Connection restart count")
+    if restarts not in {0, 1}:
+        raise ValueError("Unsupported connection restart count")
+    before, after = (_kernel_connection(data.get(name)) for name in ("connection_before", "connection_after"))
+    original = _live_endpoint(data.get("endpoint_before"), 1)
+    endpoint = _live_endpoint(data.get("endpoint_after"), restarts + 1)
+    processes = _object(trial.get("processes"), "Observed processes")
+    owner = _uint(processes.get("connection_manager"), "Connection manager PID", 1)
+    initial = _uint(processes.get("initial_endpoint"), "Initial endpoint PID", 1)
+    if (before["owner_pid"] != owner or after["owner_pid"] != owner or original["pid"] != initial
+            or data.get("owner_alive") is not True or not _connected(before, original)):
+        raise ValueError("Initial connection or surviving owner lacks independent kernel evidence")
+    if type(data.get("reconnection_completed")) is not bool or data["reconnection_completed"] != bool(restarts):
+        raise ValueError("Reconnection completion differs from the executed fault")
+    faults = _records(trial.get("fault_decisions"), "Connection faults")
+    if len(faults) != restarts:
+        raise ValueError("Connection fault evidence differs from execution")
+    decisions = _records(trial.get("decisions"), "Connection checkpoints")
+    for decision in decisions:
+        if _uint(decision.get("actor"), "Connection actor") > 1:
+            raise ValueError("Unsupported connection actor")
+    points = [(d.get("actor"), d.get("checkpoint")) for d in decisions]
+    required = [(0, "notification.arm"), (1, "reconnector.before_replace")]
+    if restarts:
+        required += [(0, "notification.before_receive"), (0, "notification.before_cleanup")]
+    if (len(points) != len(required) or any(points.count(point) != 1 for point in required)
+            or points[0] != required[0]):
+        raise ValueError("Connection checkpoint sequence is incomplete or ambiguous")
+    notification = data.get("notification")
+    if restarts:
+        replacement = _uint(processes.get("replacement_endpoint"), "Replacement endpoint PID", 1)
+        fault = faults[0]
+        for field in ("terminated_pid", "replacement_pid", "placement_grant", "signal"):
+            _uint(fault.get(field), "Connection fault " + field)
+        if (replacement == initial or endpoint["pid"] != replacement or fault["terminated_pid"] != initial
+                or fault["replacement_pid"] != replacement or fault.get("action") != "restart"
+                or fault["signal"] != 9 or fault["placement_grant"] not in {0, 1}):
+            raise ValueError("Connection fault does not identify the old and replacement endpoints")
+        notification = _object(notification, "Kernel death notification")
+        if (_signed(notification.get("code"), "Death pulse code", -128, 127) != -35
+                or _uint(notification.get("coid"), "Death pulse coid") != before["requested_coid"]):
+            raise ValueError("Death notification does not match the original connection")
+        received = points.index((0, "notification.before_receive"))
+        cleanup = points.index((0, "notification.before_cleanup"))
+        reconnected = points.index((1, "reconnector.before_replace")) < cleanup
+        if received >= cleanup or type(notification.get("after_reconnect")) is not bool or notification["after_reconnect"] != reconnected:
+            raise ValueError("Death cleanup order conflicts with recorded checkpoints")
+        query = _signed(notification.get("query_return"), "Death-handler kernel lookup")
+        if reconnected:
+            if before["requested_coid"] != after["requested_coid"]:
+                raise ValueError("The late-notification trial did not exercise numeric ID reuse")
+            if query != before["requested_coid"]:
+                raise ValueError("Late cleanup lacks the expected live connection before handling")
+        elif query == before["requested_coid"]:
+            raise ValueError("Early cleanup claims a live original server after its termination")
+        attempted = notification.get("detach_attempted")
+        error = _uint(notification.get("detach_errno"), "Detach errno")
+        if type(attempted) is not bool:
+            raise ValueError("Detach action must identify whether it ran")
+        if attempted:
+            result = _signed(notification.get("detach_return"), "Detach result", -1, 0)
+            if (result == 0) != (error == 0):
+                raise ValueError("Detach result and errno disagree")
+        elif notification.get("detach_return") is not None or error:
+            raise ValueError("An unattempted detach has an execution result")
+    elif (notification is not None or endpoint["pid"] != initial
+          or before["requested_coid"] != after["requested_coid"]):
+        raise ValueError("No-restart control contains an unexplained lifecycle transition")
+    if not _connected(after, endpoint):
+        return [{"rule": "live_connection", "detail": "Live endpoint no longer matches the manager's exact kernel connection",
+                 "requested_coid": after["requested_coid"], "returned_coid": after["returned_coid"],
+                 "endpoint_pid": endpoint["pid"]}]
+    return []
+
+
 def violations(trial: dict) -> list[dict]:
     _object(trial, "Trial")
     if not isinstance(trial.get("status"), str) or not trial["status"]:
         raise ValueError("Trial status must identify its execution outcome")
     if trial["status"] != "complete":
         return []  # A partial execution is not evidence of a clean result.
-    if trial.get("scenario") not in {"gateway", "registry"}:
+    if trial.get("scenario") not in {"gateway", "registry", "coid"}:
         raise ValueError("Unsupported contract scenario")
     data = _object(trial.get("observations"), "Contract observations")
+    if trial["scenario"] == "coid":
+        return _coid_violations(trial, data)
     if trial["scenario"] == "registry":
         preparations = _uint(data.get("preparations"), "Registry preparation count")
         remaining = _uint(data.get("remaining_active_logs"), "Registry active-log count")

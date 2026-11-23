@@ -13,7 +13,7 @@ def main():
     parser.add_argument("--sdk-manifest", type=Path, required=True)
     parser.add_argument("--name", required=True)
     parser.add_argument("--variant", choices=["faulty", "fixed"], required=True)
-    parser.add_argument("--profiles", type=int, choices=[1, 2, 3], required=True)
+    parser.add_argument("--profiles", type=int, choices=range(1, 8), required=True)
     parser.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
     root = args.root.resolve()

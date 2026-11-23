@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--sdk-root", type=Path)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build-qnx")
-    parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--jobs", type=int, default=1)
     args = parser.parse_args()
     if not 1 <= args.jobs <= 64:
         raise ValueError("Invalid build parallelism")

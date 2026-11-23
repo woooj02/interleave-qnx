@@ -89,7 +89,9 @@ def ssh_configuration(state, port):
     return config
 
 
-def start(sdk, state):
+def start(sdk, state, cpus=1):
+    if type(cpus) is not int or not 1 <= cpus <= 4:
+        raise ValueError("Choose between one and four guest CPUs")
     current = status(state)
     if current is not None:
         return {"status": current.get("status", "running"), "ssh_alias": ALIAS, "native_acceptance": "not_checked"}
@@ -160,7 +162,7 @@ def start(sdk, state):
                "-qmp", "unix:" + str(state / "qmp.sock") + ",server=on,wait=off",
                "-serial", "file:" + str(state / "serial.log"),
                "-accel", accelerator + (",thread=multi" if accelerator == "tcg" else ""),
-               "-cpu", "host" if accelerator == "kvm" else "max", "-smp", "2", "-m", "2G",
+               "-cpu", "host" if accelerator == "kvm" else "max", "-smp", str(cpus), "-m", "2G",
                "-kernel", str(image / "output/ifs.bin"),
                "-drive", "file=" + str(image / "output/disk-qemu.vmdk") + ",if=ide,format=vmdk",
                "-netdev", f"user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22",
@@ -172,11 +174,11 @@ def start(sdk, state):
         result = subprocess.run(command, cwd=state, stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
         raise RuntimeError("QEMU launch failed; inspect the private qemu.log locally")
-    receipt = {"schema_version": 1, "accelerator": accelerator, "cpus": 2, "ram_mib": 2048,
+    receipt = {"schema_version": 1, "accelerator": accelerator, "cpus": cpus, "ram_mib": 2048,
                "ssh_alias": ALIAS, "ssh_config": str(config), "kernel": "procnto-smp-instr",
                "image": "compact-sdp8", "pid": int(pidfile.read_text().strip())}
     (state / "vm.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    return {"status": "started", "accelerator": accelerator, "cpus": 2, "ram_mib": 2048,
+    return {"status": "started", "accelerator": accelerator, "cpus": cpus, "ram_mib": 2048,
             "ssh_alias": ALIAS, "host_key_checking": "pinned", "network": "loopback-only SSH; guest egress restricted",
             "native_acceptance": "not_checked"}
 
@@ -186,11 +188,13 @@ def main():
     parser.add_argument("action", choices=["start", "status", "stop"], nargs="?", default="start")
     parser.add_argument("--sdk-root", type=Path, default=ROOT / ".cache/qnx800")
     parser.add_argument("--state-dir", type=Path, default=ROOT / ".cache/qnx-native")
+    parser.add_argument("--cpus", type=int, choices=range(1, 5), default=1,
+                        help="Guest CPUs for a new VM (default: 1; an existing VM is unchanged)")
     args = parser.parse_args()
     os.umask(0o077)
     state = args.state_dir.expanduser().resolve()
     if args.action == "start":
-        result = start(args.sdk_root.expanduser().resolve(), state)
+        result = start(args.sdk_root.expanduser().resolve(), state, args.cpus)
     elif args.action == "status":
         current = status(state)
         result = {"status": current.get("status", "running") if current is not None else "not_running",

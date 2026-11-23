@@ -65,9 +65,9 @@ def test_installed_coordinator_supports_a_separately_built_component_and_ci(stan
 def test_client_cannot_silently_run_an_undeclared_profile(standalone):
     _, build, _ = standalone
     with ProcessBackend(build) as backend:
-        trial = backend.run(Campaign("gateway", "faulty"), 0, {})
-    assert trial["status"] == "transport_error"
-    assert not trial["trace_available"]
+        with pytest.raises(ValueError, match="contract profile"):
+            backend.run(Campaign("gateway", "faulty"), 0, {})
+        assert not backend.sessions
 
 
 def test_client_provenance_rejects_inputs_outside_its_project(standalone, tmp_path):

@@ -5,10 +5,12 @@ reuse Interleave's process coordinator, checkpoint transport, searched order,
 cleanup and result protocol. Its application supplies worker behavior; the
 Python engine, reduction, replay, audit and comparison commands remain the same.
 
-The current source interface supports two declared profiles: `registry` uses
+The source interface supports three declared profiles: `registry` uses
 two callers and the rollback-completion oracle; `gateway` uses the publisher,
 gateway and consumer roles with the publisher-owned freshness ledger. The
-application-enabled rules and state layout still belong to those profiles.
+QNX-only `coid` profile adds two connection-lifecycle actors and an independent
+kernel-table/endpoint oracle; see the [connection profile](coid-recovery.md).
+Application-enabled rules and state layout still belong to those profiles.
 An unrelated device, contract or blocking primitive requires an explicit new
 profile and its verification. Installing this SDK does not automatically
 instrument an arbitrary program or make its OS schedule deterministic.

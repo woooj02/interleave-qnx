@@ -45,7 +45,7 @@ def validate(args):
     if args.target:
         configuration += ["-DCMAKE_TOOLCHAIN_FILE=" + str(sdk / "share/interleave-harness/qnx-x86_64.cmake")]
     execute(configuration, qnx=bool(args.target))
-    execute(["cmake", "--build", str(build), "--parallel", "2"], qnx=bool(args.target))
+    execute(["cmake", "--build", str(build), "--parallel", str(args.jobs)], qnx=bool(args.target))
     compilation = json.loads((build / "compile_commands.json").read_text())
     if not compilation or any(not Path(item["file"]).resolve().is_relative_to(output) for item in compilation):
         raise ValueError("Client compilation unexpectedly depends on checkout source files")
@@ -120,6 +120,7 @@ def main():
     parser.add_argument("--target", help="Configured SSH alias for QNX 8")
     parser.add_argument("--remote-dir", default="/tmp/interleave-harness-client")
     parser.add_argument("--sdk-root", type=Path)
+    parser.add_argument("--jobs", type=int, choices=range(1, 17), default=1)
     args = parser.parse_args()
     result = validate(args)
     print(json.dumps({key: value for key, value in result.items() if key != "artifacts_sha256"}, indent=2))

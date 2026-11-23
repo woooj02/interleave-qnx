@@ -28,14 +28,19 @@ def write_report(directory: Path, report: dict) -> None:
                     harm = (f"<p class='harm'>Historical value {matching[0]['value']} was accepted as fresh while all three processes were alive. "
                             f"Sequence {issue['sequence']} ≤ publisher watermark {issue['watermark']}.</p>")
                     break
-        names = ["activation", "forwarder", "publisher"] if report["scenario"] == "gateway" else ["proxy 0", "proxy 1"]
+        names = {"gateway": ["activation", "forwarder", "publisher"], "registry": ["proxy 0", "proxy 1"],
+                 "coid": ["death notification", "reconnector"]}[report["scenario"]]
+        if report["scenario"] == "coid":
+            harm = ("<p class='harm'>The replacement server still answers an independent probe, but the client's kernel connection is gone.</p>"
+                    if failure and any(v["rule"] == "live_connection" for v in failure["violations"]) else "")
         if report["scenario"] == "gateway" and report.get("restart_kind") == "process":
             names.append("consumer observer")
         lines = []
         for i, decision in enumerate(trial["decisions"]):
             for fault in trial.get("fault_decisions", []):
                 if fault["placement_grant"] == i:
-                    lines.append(f"<tr class='fault'><td>Fault</td><td colspan='{len(names)}'>Gateway terminated and replaced: "
+                    role = "Server endpoint" if report["scenario"] == "coid" else "Gateway"
+                    lines.append(f"<tr class='fault'><td>Fault</td><td colspan='{len(names)}'>{role} terminated and replaced: "
                                  f"instance {fault['retired_incarnation']} → {fault['replacement_incarnation']}; "
                                  "fault placement adds no preemption.</td></tr>")
             cells = [f"<td>{i}</td>"]
@@ -59,7 +64,7 @@ def write_report(directory: Path, report: dict) -> None:
                         "<h2>One observed passing execution</h2><p>The example below is one checked execution; coverage is reported separately.</p>")
         detail = (harm + introduction +
                   f"<table><thead><tr>{headings}</tr></thead><tbody>{''.join(lines)}</tbody></table>"
-                  f"<details><summary>Publisher and consumer observations</summary><pre>{escape(json.dumps(trial['observations'], indent=2))}</pre></details>")
+                  f"<details><summary>Contract observations</summary><pre>{escape(json.dumps(trial['observations'], indent=2))}</pre></details>")
     if report.get("inconclusive_trial"):
         incomplete = report["inconclusive_trial"]
         detail += "<h2>Incomplete trial</h2><pre>" + escape(json.dumps(

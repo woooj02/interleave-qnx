@@ -14,6 +14,11 @@ rollback registry before and after its known fix. The
 [frozen requirements and verification matrix](docs/requirements.md) define scope
 and distinguish implemented source from verified target behavior.
 
+The optional [QNX connection recovery profile](docs/coid-recovery.md) adds a
+documented stale death-notification / reused connection-ID case. It uses the
+same search, reduction, replay and campaign audit interfaces, with an independent
+kernel connection-table and endpoint probe. It preserves the two required cases.
+
 ## Who this helps
 
 An integration engineer testing an embedded service's recovery needs to know

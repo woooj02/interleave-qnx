@@ -20,6 +20,13 @@ struct SharedState {
     Sample packet;
     pid_t publisher_pid, gateway_pid, consumer_pid;
     unsigned preparations, remaining_logs;
+    // Optional QNX connection-lifecycle profile. These are application inputs
+    // and diagnostics; the coordinator independently queries the kernel verdict.
+    pid_t coid_old_pid, coid_new_pid;
+    int coid_old_channel, coid_new_channel, coid_original, coid_replacement;
+    unsigned coid_old_ready, coid_new_ready, coid_armed, coid_dead, coid_reconnected;
+    unsigned coid_pulse_seen, coid_after_reconnect, coid_detach_attempted;
+    int coid_pulse_code, coid_pulse_value, coid_pulse_query, coid_detach_return, coid_detach_errno;
 };
 
 class Lock {

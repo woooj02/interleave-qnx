@@ -116,12 +116,17 @@ class ProcessBackend:
         self.sessions.clear()
 
     def binary(self, campaign: Campaign) -> Path:
+        if campaign.scenario == "coid" and not self.target:
+            raise ValueError("The coid profile requires actual QNX kernel execution")
         suffix = "before" if campaign.variant == "faulty" else "after"
-        return self.build_dir / f"interleave-process-{suffix}"
+        component = "coid" if campaign.scenario == "coid" else "process"
+        return self.build_dir / f"interleave-{component}-{suffix}"
 
     def session(self, campaign: Campaign) -> Service:
-        if campaign.variant in self.sessions:
-            return self.sessions[campaign.variant]
+        key = ("coid:" if campaign.scenario == "coid" else "") + campaign.variant
+        if key in self.sessions:
+            self._profile(campaign, self.metadata[key])
+            return self.sessions[key]
         binary = self.binary(campaign)
         if self.target:
             remote = self.remote_dir.rstrip("/") + "/" + binary.name
@@ -145,21 +150,27 @@ class ProcessBackend:
                     raise ValueError("SSH target is not the required QNX 8 messaging backend")
             elif hashlib.sha256(binary.read_bytes()).hexdigest() != metadata["runner_sha256"]:
                 raise ValueError("Process runner fingerprint mismatch")
-            self.metadata[campaign.variant] = metadata
-            self.sessions[campaign.variant] = session
+            self._profile(campaign, metadata)
+            self.metadata[key] = metadata
+            self.sessions[key] = session
             return session
         except Exception:
             session.close()
             raise
 
+    @staticmethod
+    def _profile(campaign, metadata):
+        profile = {"registry": 1, "gateway": 2, "coid": 4}[campaign.scenario]
+        if type(metadata.get("profiles")) is not int or not metadata["profiles"] & profile:
+            raise ValueError("Target application does not support the requested contract profile")
+
     def fingerprint(self, campaign: Campaign) -> str:
         self.session(campaign)
-        return self.metadata[campaign.variant]["runner_sha256"]
+        key = ("coid:" if campaign.scenario == "coid" else "") + campaign.variant
+        return self.metadata[key]["runner_sha256"]
 
     def fault_choices(self, campaign: Campaign) -> tuple[int, ...]:
-        if campaign.scenario == "gateway" and campaign.max_restarts:
-            return campaign.restart_placements or (0, 2)
-        return (0,)
+        return campaign.fault_placements
 
     def run(self, campaign: Campaign, bound: int, constraints: dict[int, int], *, restart_at: int = 0,
             sampling_seed: int | None = None) -> dict:
@@ -176,7 +187,8 @@ class ProcessBackend:
         if sampling_seed is not None and (type(sampling_seed) is not int or not 0 <= sampling_seed <= MASK or constraints):
             raise ValueError("Sampling requires a uint64 seed and no explicit constraints")
         session = self.session(campaign)
-        metadata = self.metadata[campaign.variant]
+        key = ("coid:" if campaign.scenario == "coid" else "") + campaign.variant
+        metadata = self.metadata[key]
         if sampling_seed is not None and metadata.get("sampling_policy") != POLICY:
             raise ValueError("Target runner lacks the required sampling policy; rebuild and deploy it")
         policy = self.completion_policy if sampling_seed is None else POLICY
@@ -192,7 +204,7 @@ class ProcessBackend:
             trial = response["trial"]
         except (TimeoutError, ValueError) as error:
             session.close()
-            self.sessions.pop(campaign.variant, None)
+            self.sessions.pop(key, None)
             transport_error = "transport_timeout" if isinstance(error, TimeoutError) else "transport_error"
             trial = {"schema_version": 1, "platform": self.platform, "scenario": campaign.scenario,
                      "variant": campaign.variant, "status": transport_error, "observations": {},
