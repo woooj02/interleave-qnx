@@ -1,0 +1,631 @@
+{
+  "schema_version": 1,
+  "verified_source_commit": "38b843d5185b650f75dbe6ed8247815b86e09954",
+  "experiment_acquisition_commit": "48e10cc28f6189185453852accbb397bf894bca9",
+  "verified_utc": "2026-11-23T14:30:35.469144+00:00",
+  "host_tests_passed": 190,
+  "protocol": {
+    "repetitions": 24,
+    "maximum_discovery_trials_per_method": 64,
+    "seed": 0,
+    "warmup_trials": 3,
+    "all_six_method_orders_repeated": 4,
+    "random_policy": "uniform_enabled_splitmix64_v1",
+    "maximum_preemption_cap": 2,
+    "fault_placement_domain": {
+      "gateway": [
+        0,
+        2
+      ],
+      "registry": [
+        0
+      ]
+    },
+    "scope": "Same instrumented binary, oracle and maximum bounds per case; controlled sampling is not uncontrolled OS stress testing. Conditional first-hit medians exclude no-discovery runs, which remain in their own denominator. Reduction is excluded from discovery latency."
+  },
+  "studies": {
+    "host/gateway-faulty": {
+      "platform": "posix-process",
+      "target": {
+        "system": "Linux",
+        "release": "6.8.0-147-generic",
+        "architecture": "x86_64",
+        "compiler": "13.3.0"
+      },
+      "runner_sha256": "b54b511a3dae0291aefb8df6ae07f6237dda79a281b856149ea82ff9d4b8b578",
+      "audit_passed": true,
+      "discovery_trials": 1780,
+      "report_sha256": "784cd3875b1e1969e263e91159e99b5a626eb0d4316260e2643a4fda7b2754a1",
+      "audit_sha256": "f8de7cea6f048d4ba8262dd97ffc0aa2a92bf059337177bb5e3a5975c5ae5a18",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.7687406529439613,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            2,
+            2
+          ]
+        },
+        "random": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 1,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.008782698074355721,
+          "discovery_trials_total": 52,
+          "unique_completed_orders_range": [
+            1,
+            7
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 8,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.062367709004320204,
+          "discovery_trials_total": 192,
+          "unique_completed_orders_range": [
+            6,
+            6
+          ]
+        }
+      }
+    },
+    "qnx/gateway-faulty": {
+      "platform": "qnx",
+      "target": {
+        "system": "QNX",
+        "release": "8.0.0",
+        "architecture": "x86pc",
+        "compiler": "12.2.0"
+      },
+      "runner_sha256": "c1a39556885d2e0c89789a432d42f0ae364fa979693e9a1995920468b4c6440c",
+      "audit_passed": true,
+      "discovery_trials": 1780,
+      "report_sha256": "617454eef12683dbac36cb1df6ccb59036825e73c1309721d75fe2fcfececf1c",
+      "audit_sha256": "a1c866a2c9c9e85570bcbefe622972ec68a9dff12a87342ad16f74203c758a22",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.6544421820435673,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            2,
+            2
+          ]
+        },
+        "random": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 1,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.010589835932478309,
+          "discovery_trials_total": 52,
+          "unique_completed_orders_range": [
+            1,
+            7
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 8,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.08045627200044692,
+          "discovery_trials_total": 192,
+          "unique_completed_orders_range": [
+            6,
+            6
+          ]
+        }
+      }
+    },
+    "host/gateway-fixed": {
+      "platform": "posix-process",
+      "target": {
+        "system": "Linux",
+        "release": "6.8.0-147-generic",
+        "architecture": "x86_64",
+        "compiler": "13.3.0"
+      },
+      "runner_sha256": "3eee3721516e7dd6dc74b7b7a50c9326a33f083bfb0f891c9fb80229f71719a8",
+      "audit_passed": true,
+      "discovery_trials": 4152,
+      "report_sha256": "23967c50fb491ca5fde8ef5b68c026176bfd69916d683fb695ce1cf8c0aaa1ad",
+      "audit_sha256": "d5ad71d0931204dd195c75b538722ea43f8239a4329f7b2d29c19a41544414f6",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.6706356439972296,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            2,
+            2
+          ]
+        },
+        "random": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.6662192959338427,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            19,
+            23
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 24,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.5182968669105321,
+          "discovery_trials_total": 1080,
+          "unique_completed_orders_range": [
+            25,
+            25
+          ]
+        }
+      }
+    },
+    "qnx/gateway-fixed": {
+      "platform": "qnx",
+      "target": {
+        "system": "QNX",
+        "release": "8.0.0",
+        "architecture": "x86pc",
+        "compiler": "12.2.0"
+      },
+      "runner_sha256": "11f01b165fb25f8da327cd6bf6211576baaca09cd6fb5692318bbfd4d1836e07",
+      "audit_passed": true,
+      "discovery_trials": 4152,
+      "report_sha256": "7f4fb5f39ed6a70f6961d6e40569bffd4f77e1eb11c3b650d6c998d0f014d34c",
+      "audit_sha256": "432023d9fed5d1d4dd1a5cf543e7b3d6a7334e93cdc28329007afb5e5ce32f31",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.6437048090156168,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            2,
+            2
+          ]
+        },
+        "random": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.6457809590501711,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            19,
+            23
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 24,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.45136491290759295,
+          "discovery_trials_total": 1080,
+          "unique_completed_orders_range": [
+            25,
+            25
+          ]
+        }
+      }
+    },
+    "host/registry-faulty": {
+      "platform": "posix-process",
+      "target": {
+        "system": "Linux",
+        "release": "6.8.0-147-generic",
+        "architecture": "x86_64",
+        "compiler": "13.3.0"
+      },
+      "runner_sha256": "b54b511a3dae0291aefb8df6ae07f6237dda79a281b856149ea82ff9d4b8b578",
+      "audit_passed": true,
+      "discovery_trials": 1739,
+      "report_sha256": "0ba97c59f98570f10ba290eba752e53a70dfab44d0d590041426082d608e31af",
+      "audit_sha256": "2b5fa4a68bb8568394fda1aba4c12116b03ad71fff1dbca59ada480f90b5d444",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.41334447893314064,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            1,
+            1
+          ]
+        },
+        "random": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 3,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.012813123990781605,
+          "discovery_trials_total": 83,
+          "unique_completed_orders_range": [
+            1,
+            6
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 5,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.022393416962586343,
+          "discovery_trials_total": 120,
+          "unique_completed_orders_range": [
+            3,
+            3
+          ]
+        }
+      }
+    },
+    "qnx/registry-faulty": {
+      "platform": "qnx",
+      "target": {
+        "system": "QNX",
+        "release": "8.0.0",
+        "architecture": "x86pc",
+        "compiler": "12.2.0"
+      },
+      "runner_sha256": "c1a39556885d2e0c89789a432d42f0ae364fa979693e9a1995920468b4c6440c",
+      "audit_passed": true,
+      "discovery_trials": 1739,
+      "report_sha256": "4392b1fb02c04e3d5fbc46f1ceaeda70ed4bc5045790b970d9a69d885514d8f2",
+      "audit_sha256": "869239391f21b2c2baa30ee82618133e7369d331cd069a02cdb97a2233390718",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.33991597406566143,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            1,
+            1
+          ]
+        },
+        "random": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 3,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.01509776699822396,
+          "discovery_trials_total": 83,
+          "unique_completed_orders_range": [
+            1,
+            6
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "24/24",
+          "first_failure_trials_p50_when_found": 5,
+          "no_discovery_runs": 0,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.0251631400315091,
+          "discovery_trials_total": 120,
+          "unique_completed_orders_range": [
+            3,
+            3
+          ]
+        }
+      }
+    },
+    "host/registry-fixed": {
+      "platform": "posix-process",
+      "target": {
+        "system": "Linux",
+        "release": "6.8.0-147-generic",
+        "architecture": "x86_64",
+        "compiler": "13.3.0"
+      },
+      "runner_sha256": "3eee3721516e7dd6dc74b7b7a50c9326a33f083bfb0f891c9fb80229f71719a8",
+      "audit_passed": true,
+      "discovery_trials": 3600,
+      "report_sha256": "199d9b88e0262ba8e1e24833f528235611dc67d1588a578665cd45917ced412d",
+      "audit_sha256": "ec97359c8f36b400aedf1616bd64b28455f8da55418f0139119dafdb773f9dd2",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.38763893593568355,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            1,
+            1
+          ]
+        },
+        "random": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.40751734003424644,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            11,
+            14
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 24,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.10107688594143838,
+          "discovery_trials_total": 528,
+          "unique_completed_orders_range": [
+            14,
+            14
+          ]
+        }
+      }
+    },
+    "qnx/registry-fixed": {
+      "platform": "qnx",
+      "target": {
+        "system": "QNX",
+        "release": "8.0.0",
+        "architecture": "x86pc",
+        "compiler": "12.2.0"
+      },
+      "runner_sha256": "11f01b165fb25f8da327cd6bf6211576baaca09cd6fb5692318bbfd4d1836e07",
+      "audit_passed": true,
+      "discovery_trials": 3600,
+      "report_sha256": "5408775d98e675ceb6bf934eaf6f1363cca0b24e1d14c892a62ba26d6d9ab4f3",
+      "audit_sha256": "a1a4106b3855ce5f2aa53a549156d21a8c60d4b610cf2eb8c86b33e1e3404e1b",
+      "methods": {
+        "normal": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.32001786306500435,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            1,
+            1
+          ]
+        },
+        "random": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 0,
+          "sampled_without_violation_runs": 24,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.3206063190009445,
+          "discovery_trials_total": 1536,
+          "unique_completed_orders_range": [
+            11,
+            14
+          ]
+        },
+        "bounded": {
+          "discovery_rate": "0/24",
+          "first_failure_trials_p50_when_found": null,
+          "no_discovery_runs": 24,
+          "bounded_clean_runs": 24,
+          "sampled_without_violation_runs": 0,
+          "execution_inconclusive_runs": 0,
+          "elapsed_p50_seconds_all_runs": 0.11010712897405028,
+          "discovery_trials_total": 528,
+          "unique_completed_orders_range": [
+            14,
+            14
+          ]
+        }
+      }
+    }
+  },
+  "projection_conformance": {
+    "matched_trials_including_reduction": 11871,
+    "cases": {
+      "gateway-faulty": {
+        "passed": true,
+        "matched_trials_including_reduction": 2188,
+        "receipt_sha256": "714caf37a251ad27d51644fc03b9dda80422165242955a19cf1b04f103948449",
+        "scope": "Logical checkpoint inputs, decisions, fault actions and application observations. Excludes OS scheduling, timing, PID and receive-handle values; no claim of identical hardware timing."
+      },
+      "gateway-fixed": {
+        "passed": true,
+        "matched_trials_including_reduction": 4152,
+        "receipt_sha256": "ec9947d2efb3971444b23812d3d156725b8ac285873cbb6e92d401824aaeddb3",
+        "scope": "Logical checkpoint inputs, decisions, fault actions and application observations. Excludes OS scheduling, timing, PID and receive-handle values; no claim of identical hardware timing."
+      },
+      "registry-faulty": {
+        "passed": true,
+        "matched_trials_including_reduction": 1931,
+        "receipt_sha256": "72a1e68ba017ee7b2f9ab512b68d772085ac395d7915bb7cc72357d6991bf12b",
+        "scope": "Logical checkpoint inputs, decisions, fault actions and application observations. Excludes OS scheduling, timing, PID and receive-handle values; no claim of identical hardware timing."
+      },
+      "registry-fixed": {
+        "passed": true,
+        "matched_trials_including_reduction": 3600,
+        "receipt_sha256": "4c7ec4ee8b6df4f845410099ee568c5ba0e86d733ada4d8dc79725f5a331aea7",
+        "scope": "Logical checkpoint inputs, decisions, fault actions and application observations. Excludes OS scheduling, timing, PID and receive-handle values; no claim of identical hardware timing."
+      }
+    }
+  },
+  "native_baseline_acceptance": {
+    "schema_version": 1,
+    "platform": "qnx",
+    "checks": {
+      "control_probes": true,
+      "throughput": true,
+      "registry_faulty_replay": true,
+      "registry_faulty": true,
+      "registry_fixed": true,
+      "gateway_faulty_replay": true,
+      "gateway_faulty": true,
+      "gateway_fixed": true
+    },
+    "passed": true
+  },
+  "native_baseline_cases": {
+    "gateway-faulty": {
+      "status": "failure",
+      "trials": 8,
+      "completed_bounds": [
+        0
+      ],
+      "first_failure_bound": 1,
+      "search_necessity_gate": true,
+      "replay_rate": "20/20"
+    },
+    "gateway-fixed": {
+      "status": "clean_within_bounds",
+      "trials": 45,
+      "completed_bounds": [
+        0,
+        1,
+        2
+      ]
+    },
+    "registry-faulty": {
+      "status": "failure",
+      "trials": 5,
+      "completed_bounds": [
+        0
+      ],
+      "first_failure_bound": 1,
+      "search_necessity_gate": true,
+      "replay_rate": "20/20"
+    },
+    "registry-fixed": {
+      "status": "clean_within_bounds",
+      "trials": 22,
+      "completed_bounds": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "native_baseline_audit": {
+    "passed": true,
+    "search_trials": 80,
+    "reduction_trials": 25
+  },
+  "native_isolation_checks": {
+    "depth_abort_inconclusive": true,
+    "invalid_schedule_inconclusive": true,
+    "subsequent_trial_completed": true,
+    "persistent_session_reused": true,
+    "invalid_manifest_rejected": true,
+    "session_recovers_after_rejection": true,
+    "no_restart_control_clean": true,
+    "malformed_sampling_rejected": true,
+    "session_recovers_after_bad_sampling": true,
+    "shared_memory_cleaned": true
+  },
+  "native_sdk_client": {
+    "passed": true,
+    "platform": "qnx",
+    "relocated_sdk": true,
+    "compiled_checkout_sources": false,
+    "faulty_first_failure_bound": 1,
+    "fixed_complete_bounds": [
+      0,
+      1,
+      2
+    ],
+    "fixed_trials": 22,
+    "reproduction_rate": "20/20",
+    "scope": "Project-authored client using the existing registry profile; not external user adoption or full LoLa"
+  },
+  "native_registry_timing": {
+    "runs": 20,
+    "warmup_runs": 3,
+    "inconclusive_runs": 0,
+    "p50_seconds": 0.00497450097464025,
+    "p95_seconds": 0.005130436038598418,
+    "quantile_method": "nearest_rank"
+  },
+  "interpretation": [
+    "Random sampling found both existing faults in all repetitions and used fewer median first-hit trials than bounded enumeration.",
+    "Bounded enumeration completed the declared repaired scope in all repetitions; sampled-no-violation outcomes retain an observed-only label.",
+    "These two small reduced cases do not establish general superiority, production reliability, external adoption or measured engineer time savings."
+  ],
+  "historical_receipts_unchanged_sha256": {
+    "docs/native-validation.json": "264ac5987491d20e02eba32beeb04b306ede725f181e83d2d44ef004f22d2a7d",
+    "docs/consistency-validation.json": "082a30ddd0222cf83b1d6d9ed38915e5b003992fda9b280af7438669af1ce53d"
+  },
+  "artifacts_sha256": {
+    "runs/scheduler-v1-native-audit.json": "7aed826dfa5489fffbe3e99025271d3fc58a05ab2b589a7379f341db62405768",
+    "runs/scheduler-v1-native-acceptance/isolation.json": "d1137b48d440fca3d98b71b48c9fd49d7fa18687bc7219e064e098b2cb1949ef",
+    "runs/scheduler-v1-sdk-qnx/harness-validation.json": "d4a3a52571150d33fa2d2df012715ceb0ec0b2abe9880c9011a252f5654cdda1",
+    "runs/scheduler-v1-native-timing/benchmark.json": "629e07c9d298be8926f5626bc789871433621561de3ad78ab3d208f78c2b7b4b"
+  }
+}
