@@ -9,9 +9,21 @@ import pytest
 
 from interleave.cli import main
 from interleave.engine import Campaign, explore, reduce_failure, replay_witness
-from interleave.process_backend import ProcessBackend
+from interleave.process_backend import ProcessBackend, ssh_command
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_private_ssh_config_is_parsed_without_shell_interpolation(tmp_path, monkeypatch):
+    configuration = tmp_path / "config with spaces; $literal"
+    configuration.write_text("Host local-test\n    HostName 127.0.0.1\n    Port 29123\n")
+    monkeypatch.setenv("INTERLEAVE_SSH_CONFIG", str(configuration))
+    command = ssh_command("local-test")
+    command.insert(1, "-G")  # Print OpenSSH's effective configuration; no network connection.
+    result = subprocess.run(command, check=True, capture_output=True, text=True)
+    assert "hostname 127.0.0.1\n" in result.stdout and "port 29123\n" in result.stdout
+    monkeypatch.delenv("INTERLEAVE_SSH_CONFIG")
+    assert "-F" not in ssh_command("local-test")
 
 
 @pytest.fixture(scope="module")

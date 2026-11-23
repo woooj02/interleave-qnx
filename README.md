@@ -21,13 +21,14 @@ remain green.
 
 | Component | Evidence |
 | --- | --- |
-| Separate-process gateway, retained ring, kill/replacement, and session handshake | Built and exercised on Linux |
-| Search over restart placements and iterative preemption bounds | Both faulty cases require a switch after complete zero-preemption searches |
-| Pinned upstream registry and repaired comparison | Unmodified registry files, reduced harness, checked source/license hashes |
-| Witness reduction, repeated replay, source/checker fingerprints | Exercised through the CLI and tests |
+| Separate-process gateway, retained ring, kill/replacement, and session handshake | Built and exercised on Linux and QNX 8.0.0 |
+| Search over restart placements and iterative preemption bounds | Both native faulty cases pass complete k=0 searches and first fail at k=1 |
+| Pinned upstream registry and repaired comparison | Unmodified registry files compiled with q++; native repairs clean through k=2 |
+| Witness reduction, repeated replay, source/checker fingerprints | Both native failures replay 20/20; reduced constraints are rechecked |
 | Offline timelines, comparison reports, per-trial journals, throughput measurement | Generated from actual observations |
-| Native QNX MsgSend/MsgReceive/MsgReply transport, rcvid_t, control probes, cross-build targets | Source prepared; QNX build/run remains unverified |
-| Persistent SSH transport and versioned target deployment | Implemented; real QNX deployment requires the licensed SDK/image |
+| Native QNX MsgSend/MsgReceive/MsgReply transport, rcvid_t, control probes, cross-build targets | All four executables built and executed on QNX; lifecycle probes pass with 8-byte receive IDs |
+| Persistent SSH transport and versioned target deployment | Native acceptance passed over SSH with matching runner hashes |
+| Instrumented kernel capture | 20 native replays corroborated by process lifetimes, restart signal/order, and IPC grant order; decoder limitations below |
 
 **Linux results do not establish QNX execution.** The `qnx-ssh` backend rejects
 a Linux runner. Every report and witness records the execution platform.
@@ -155,8 +156,10 @@ python tools/build_qnx.py --sdk-root /path/to/your/sdk
 The script detects a sourced SDK, the standard `qnx800` location, or the explicit
 override. It builds both process runners, the C checkpoint probe, and the control
 lifecycle probe. The exact SDK package version, compiler, OS release, and target
-configuration must be recorded with actual native evidence; native results are
-not yet available in this checkout.
+configuration are recorded with native evidence. The verified guest uses QEMU
+8.2.2, KVM, 2 vCPUs, 2 GiB RAM, QNX 8.0.0, and `procnto-smp-instr`; q++ uses
+GCC 12.2.0. The baseline is `com.qnx.qnx800/8.0.0.00141T202311271501L`, with
+`com.qnx.qnx800.quickstart.qemu/0.5.0.00050T202609021847L` installed.
 
 If Software Center is installed but requires its own myQNX sign-in, run this in
 your local terminal before cross-building:
@@ -177,19 +180,35 @@ credentials, license files, or SDK contents. A browser sign-in alone does not
 authenticate Software Center. SDK installation does not establish native
 execution.
 
-Configure an SSH host alias locally for the QEMU guest. Keep addresses, identity
-files, credentials, and license settings outside the repository. Deploy the
-cross-built binaries into a versioned release directory:
+For a compact terminal guest, the helper builds an image from your licensed SDK
+with `mkqnximage`. It derives the library names needed by the generic templates
+from the installed ELF SONAMEs, including the C and C++ runtimes. It creates a
+private test identity, pins the generated host key, and exposes SSH only on
+loopback with guest egress restricted. KVM is used when accessible; otherwise
+the helper uses TCG. No embedded hardware or global SSH configuration is needed:
 
 ```sh
-interleave --build-dir build-qnx --target qnx-target --remote-dir /tmp/interleave deploy
+python tools/qnx_vm.py start
+export INTERLEAVE_SSH_CONFIG="$PWD/.cache/qnx-native/ssh/config"
+ssh -F "$INTERLEAVE_SSH_CONFIG" interleave-native uname -srm
+```
+
+Allow the guest to finish booting before deploying. `status` and `stop` manage
+this guest through its private QMP socket. The image, keys, logs, and SDK stay
+in ignored `.cache/`. Alternatively, use an existing QNX guest and your own SSH
+host alias; omit `INTERLEAVE_SSH_CONFIG` to use your normal OpenSSH settings.
+
+Deploy the cross-built binaries into a versioned release directory:
+
+```sh
+interleave --build-dir build-qnx --target interleave-native --remote-dir /tmp/interleave deploy
 ```
 
 Deployment verifies both runner hashes and their QNX 8 identity. Use the returned
 release directory in the native acceptance command:
 
 ```sh
-python tools/validate.py --target qnx-target --remote-dir /tmp/interleave/release-REPLACE_WITH_RETURNED_ID --output runs/native-acceptance
+python tools/validate.py --target interleave-native --remote-dir /tmp/interleave/release-REPLACE_WITH_RETURNED_ID --output runs/native-acceptance
 ```
 
 This runs the native lifecycle probes, measures end-to-end trial cost, searches
@@ -198,10 +217,21 @@ witnesses, and writes comparisons. The host sends one complete manifest per
 trial over a persistent SSH session. Every checkpoint decision happens locally
 on the target. Python and an SFTP server are not required on QNX.
 
+The native gateway fails on trial 8 and the registry on trial 5, both at k=1.
+The repaired campaigns complete 45 and 22 trials respectively across bounds
+0–2. Gateway reduction changes 13 constraints to 1 while retaining 13 executed
+grants and one restart; registry reduction changes 6 constraints to 2 while
+retaining 6 grants. The 20-run registry timing sample after 3 warm-ups measured
+p50 5.00 ms, p95 5.82 ms, and no inconclusive runs. These are observations on
+this VM and declared checkpoint projection, not universal timing guarantees.
+
 To retain native trace corroboration after a QNX witness exists:
 
 ```sh
-python tools/capture_trace.py runs/native-acceptance/gateway-faulty/witness.json --target qnx-target --remote-dir /tmp/interleave/release-REPLACE_WITH_RETURNED_ID --output runs/native-trace
+python tools/capture_trace.py runs/native-acceptance/gateway-faulty/witness.json --target interleave-native --remote-dir /tmp/interleave/release-REPLACE_WITH_RETURNED_ID --output runs/native-trace
+# Source your SDK environment so traceprinter is available, then:
+traceprinter -f runs/native-trace/kernel.kev -o runs/native-trace/kernel.txt
+python tools/correlate_trace.py runs/native-trace/replay.json --decoded runs/native-trace/kernel.txt --kernel-trace runs/native-trace/kernel.kev --output runs/native-trace/correlation.json
 ```
 
 This uses QNX [tracelogger](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/t/tracelogger.html)
@@ -209,7 +239,14 @@ in wide mode with a bounded duration and file size. It requires root access and
 an instrumented kernel. The capture is marked uncorrelated until its events are
 checked against trial/process/receive-ID evidence. Tracing can affect timing;
 neither a captured session nor a successful replay establishes exhaustive
-coverage. Native capture is prepared but remains unverified here.
+coverage. A 20-second native capture retained about 19.8 MB and corroborated all
+20 replays using process lifetimes, SIGKILL/replacement order, and successful
+IPC receive/reply order. The installed decoder displays only the low 32 bits of
+receive IDs: correlation also requires coordinator/sender PID, actor, and
+process lifetime; upper receive-ID bits remain uncorroborated. Full-width IDs
+remain in native observations. Trial IDs are linked through those process
+records, not decoded from kernel payloads. `capture_trace.py` leaves its receipt
+uncorrelated; the separate `correlation.json` records the checks and limits.
 
 ## QNX implementation to inspect
 

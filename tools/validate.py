@@ -9,7 +9,7 @@ import sys
 
 from interleave.engine import Campaign, explore, make_witness, reduce_failure, replay_witness
 from interleave.operations import benchmark
-from interleave.process_backend import ProcessBackend
+from interleave.process_backend import ProcessBackend, ssh_command
 from interleave.report import write_report, write_replay_report, write_comparison
 
 
@@ -32,8 +32,7 @@ def main():
             if args.local:
                 command = [str((build / binary).resolve())]
             else:
-                command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--",
-                           args.target, shlex.quote(args.remote_dir.rstrip("/") + "/" + binary)]
+                command = ssh_command(args.target) + [shlex.quote(args.remote_dir.rstrip("/") + "/" + binary)]
             run = subprocess.run(command, capture_output=True, text=True, timeout=30)
             if run.returncode:
                 raise ValueError("Control probe failed; check target capabilities and runtime")

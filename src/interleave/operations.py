@@ -98,7 +98,8 @@ def deploy(build_dir: Path, target: str | None, remote_dir: str | None) -> dict:
     digests = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in files}
     release = hashlib.sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()[:16]
     destination = remote_dir.rstrip("/") + "/release-" + release
-    ssh = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", target]
+    from .process_backend import ProcessBackend, ssh_command
+    ssh = ssh_command(target)
     try:
         subprocess.run(ssh + ["mkdir -p " + shlex.quote(destination)], check=True, capture_output=True, timeout=30)
         for file in files:
@@ -117,7 +118,6 @@ def deploy(build_dir: Path, target: str | None, remote_dir: str | None) -> dict:
                                stdin=stream, check=True, capture_output=True, timeout=30)
     except subprocess.SubprocessError as error:
         raise ValueError("Target deployment failed; check SSH access and the target directory") from error
-    from .process_backend import ProcessBackend
     with ProcessBackend(build_dir, target=target, remote_dir=destination) as backend:
         for variant, name in (("faulty", "interleave-process-before"), ("fixed", "interleave-process-after")):
             if backend.fingerprint(Campaign("registry", variant)) != digests[name]:

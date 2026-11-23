@@ -17,6 +17,14 @@ import time
 from .engine import Campaign
 
 
+def ssh_command(target: str) -> list[str]:
+    command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
+    configuration = os.environ.get("INTERLEAVE_SSH_CONFIG")
+    if configuration:
+        command.extend(["-F", str(Path(configuration).expanduser().resolve())])
+    return command + ["--", target]
+
+
 class Service:
     def __init__(self, command: list[str]):
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -116,8 +124,7 @@ class ProcessBackend:
         binary = self.binary(campaign)
         if self.target:
             remote = self.remote_dir.rstrip("/") + "/" + binary.name
-            command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--",
-                       self.target, shlex.quote(remote) + " --serve"]
+            command = ssh_command(self.target) + [shlex.quote(remote) + " --serve"]
         else:
             if not binary.is_file():
                 raise ValueError("Process runner missing; build the project first")

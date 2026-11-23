@@ -10,7 +10,7 @@ import sys
 import time
 
 from interleave.engine import Campaign, replay_witness
-from interleave.process_backend import ProcessBackend
+from interleave.process_backend import ProcessBackend, ssh_command
 from interleave.report import write_replay_report
 
 
@@ -37,7 +37,7 @@ def main():
         # The logger exits on its own bounded duration/file limit. No remote PID
         # is retained or signalled, avoiding stale-PID shutdown of another process.
         remote = shlex.join(["tracelogger", "-w", "-n0", "-s", str(args.seconds), "-S", "32M", "-f", "-"])
-        command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", args.target, remote]
+        command = ssh_command(args.target) + [remote]
         logger = None
         with trace.open("wb", buffering=0) as stream, (args.output / "trace.stderr").open("wb") as errors:
             try:
