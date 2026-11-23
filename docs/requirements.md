@@ -248,11 +248,15 @@ The [initial native receipt](native-validation.json) retains its original code
 pin. Original acceptance, clean-clone and kernel evidence remain unchanged.
 The extracted harness has new runner fingerprints; current evidence was
 regenerated rather than relabeled. Earlier offline review checks covered 48
-viewport/stage combinations; the current native export passes the consistency
-audit and retains all 15 original artifacts. Submission materials and videos
-remain outside Git.
+viewport/stage combinations. The redesigned review was checked at 36 combinations
+across six widths, with both narrow layouts rechecked after improving metric
+readability. The [review receipt](review-validation.json) records keyboard,
+playback, exact-number and wheel-export checks. The current native export passes
+the consistency audit and retains all 15 original artifacts. This presentation
+change does not add new QNX execution; native receipts retain their source pins.
+Submission materials and videos remain outside Git.
 
-Evidence as of commit [38b843d5185b650f75dbe6ed8247815b86e09954](https://github.com/woooj02/interleave-qnx/commit/38b843d5185b650f75dbe6ed8247815b86e09954),
+Evidence as of commit [a674cc9bccec8ec96e380aa80a13abc35d1f1a9c](https://github.com/woooj02/interleave-qnx/commit/a674cc9bccec8ec96e380aa80a13abc35d1f1a9c),
 23 November 2026. Update the hash and date whenever a status changes, using the
 code revision against which the relevant checks were rerun.
 
@@ -260,7 +264,7 @@ code revision against which the relevant checks were rerun.
 | --- | --- | --- |
 | REQ-001 | `tests/test_engine.py::test_campaign_rejects_unsupported_faults_and_contracts`; `Campaign.from_dict`; native campaign reports | Input validation passes on host; declared contracts and bounds exercised on QNX. |
 | REQ-002 | `native/process/protocol.hpp`; `native/process/runner.cpp`; native `probes.json` and trial journals | QNX control probe reports 8-byte receive handles; native records retain full-width trial/incarnation/occurrence identities. |
-| REQ-003 | `tests/test_engine.py::test_contract_classifies_each_session_against_publisher_capture`; native gateway observations | Publisher capture and publication during the handshake exercised on QNX; freshness uses the recorded publisher boundary. |
+| REQ-003 | `tests/test_engine.py::test_contract_classifies_each_session_against_publisher_capture`; `tests/test_review.py`; native gateway observations | Publisher capture and publication during the handshake exercised on QNX; freshness uses the recorded publisher boundary. Browser labels now use each sample's session and exact uint64 ordering, including synthetic extreme-value regressions on the host. |
 | REQ-004 | `tests/test_oracle_validation.py`; `src/interleave/contracts.py`; native publisher observations | Contradictory boundary/session records and malformed oracle data become inconclusive oracle errors. Strict checker exercised again with actual publisher-owned QNX evidence. |
 | REQ-005 | `tests/test_engine.py::test_freshness_is_strict_and_payload_oracle_is_separate`; native fixed gateway report | Safety and fresh-data progress pass the repaired native campaign through k=2. |
 | REQ-010 | `tests/test_process_backend.py::test_process_search_gate_and_source_provenance`; native `trials.jsonl` | Native actor and fault decisions searched and retained with every attempt. |
@@ -280,7 +284,7 @@ code revision against which the relevant checks were rerun.
 | REQ-030 | `tests/test_replay.py`; current native witnesses/replay journals; current QNX SDK receipt | Both required QNX witnesses and the separate registry client reproduce 20/20. Audit checks per-attempt predicates and counters. Optional sampler order replay is separately regression-tested through explicit ordinary constraints. |
 | REQ-031 | `src/interleave/evidence.py::_reduction`; `tests/test_evidence.py`; native reduction journals | Gateway constraints 13→1 with 13 grants/1 restart retained; registry constraints 6→2 with 6 grants. Audit verifies all 25 reduction candidates against reruns, including rejected candidates. |
 | REQ-032 | `tests/test_evidence.py`; current native audited comparisons; scheduler study | Both current native repair comparisons exit 0 after evidence audits. Scheduler comparison has separate measurement semantics and does not promote a sampled-no-violation result into a repair claim. |
-| REQ-033 | `tests/test_cli.py`; `tests/test_scheduler_study.py`; current native and SDK receipts | Host suite: 190 passed. Existing native run/replay/compare and SDK client pass. New compare-schedulers/audit-schedulers commands provide reproducible, offline reports; eight study bundles and 11,871 cross-platform projections are checked. |
+| REQ-033 | `tests/test_cli.py`; `tests/test_scheduler_study.py`; `tests/test_review.py`; current native and SDK receipts | Host suite: 192 passed. Existing native run/replay/compare and SDK client pass. Compare-schedulers/audit-schedulers provide reproducible, offline reports; eight study bundles and 11,871 cross-platform projections are checked. The redesigned offline review and unpacked wheel preserve the existing native evidence. |
 | REQ-034 | `tools/capture_trace.py`; `tools/correlate_trace.py`; preserved `runs/harness-v1-native-trace/correlation.json` | Earlier F1-source 20-second kernel capture corroborates 20/20 process/restart/grant sequences. Current cross-platform comparison checks declared logical projections, not new kernel payloads. Decoder upper receive-ID bits remain unverified. |
 | REQ-035 | `src/interleave/operations.py::benchmark`; `runs/scheduler-v1-native-timing/benchmark.json`; matched study receipts | Current native registry timing: 20 trials after 3 warm-ups, p50 4.97 ms, p95 5.13 ms, no inconclusive/timeouts, on QEMU/KVM 2 vCPUs/2 GiB. Matched discovery experiment keeps conditional populations and budgets explicit. No production or general speedup claim. |
 | REQ-036 | Native failure/replay/comparison HTML reports; local recorded native demonstration | Functioning native workflow demonstrated locally, including actual target CLI reruns. Recording stays outside Git; public submission acceptance remains pending. |

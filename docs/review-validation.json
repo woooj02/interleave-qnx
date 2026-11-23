@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "verified_source_commit": "a674cc9bccec8ec96e380aa80a13abc35d1f1a9c",
+  "verified_utc": "2026-11-23T22:15:50Z",
+  "host_tests_passed": 192,
+  "browser_verification": {
+    "method": "Local browser interaction, DOM inspection and visual review",
+    "unique_viewport_stage_combinations": 36,
+    "viewport_widths": [1440, 1280, 1000, 768, 390, 320],
+    "stages_per_viewport": 6,
+    "narrow_combinations_rechecked_after_metric_layout_fix": 12,
+    "unexpected_page_overflow": 0,
+    "narrow_metric_values_wrapping_after_fix": 0,
+    "checks": [
+      "All six stages retain measured values and current navigation state",
+      "Selecting a timeline row updates the inspector and supports arrow-key stepping",
+      "Slider endpoints disable the corresponding previous or next control",
+      "Play advances the recorded grant; pause and stage navigation stop playback",
+      "Scope panel opens, closes on Escape and restores trigger focus",
+      "Skip link focuses main content without changing the evidence stage",
+      "Navigation focuses the stage heading; selecting the current stage returns to its top",
+      "An invalid prototype-key route safely falls back to the failure stage",
+      "Full-width receive handles retain their exact decimal display",
+      "Ordinary offline review keeps the live-session panel hidden"
+    ],
+    "console_errors_or_warnings_in_final_preview": 0,
+    "temporary_viewport_override_reset": true
+  },
+  "semantic_regressions": {
+    "exact_uint64_ordering": true,
+    "equal_sequence_is_historical": true,
+    "wrong_source_is_rejected": true,
+    "wrong_session_is_rejected": true,
+    "each_sample_uses_its_own_session_boundary": true,
+    "numeric_extremes_are": "Synthetic host regression inputs, not newly observed target values"
+  },
+  "saved_qnx_export": {
+    "consistency_audit_passed": true,
+    "original_artifacts_preserved_byte_for_byte": 15,
+    "manifest_sha256": "7ec5a4992b7c98b64a9657d518f113aa2ed802280bb9bcae152bccddb79d1ee6",
+    "audit_sha256": "7aed826dfa5489fffbe3e99025271d3fc58a05ab2b589a7379f341db62405768",
+    "target_execution": "Existing QNX acceptance evidence at the source pins in scheduler-validation.json; this change performs no new target execution"
+  },
+  "packaging": {
+    "wheel": "interleave_qnx-0.1.0-py3-none-any.whl",
+    "wheel_sha256": "b6d5259c4ab4ad4f5c107db8b4befd949a3635d8e1b0dcb19992dbfdd0e60164",
+    "new_semantics_asset_included": true,
+    "unpacked_wheel_exports_identical_review": true
+  },
+  "limits": [
+    "Browser playback inspects retained observations and does not run a live target",
+    "These checks establish internal UI and evidence consistency, not independent usability or target-execution attestation",
+    "Exact receive-handle display does not extend the earlier kernel decoder's verified low-bit scope",
+    "No new upstream discovery, production timing guarantee or exhaustive OS coverage is claimed"
+  ]
+}
