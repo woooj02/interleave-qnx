@@ -221,7 +221,7 @@ Status describes the evidence below, not completion of every requirement on QNX.
 Raw campaign/replay/trace artifacts are generated under ignored `runs/`, not
 committed. Paths below exist unless explicitly marked as pending artifacts.
 
-Evidence as of commit [af9df1f3ce6ff2d115e94d2f2bb5b9a37884d0e3](https://github.com/woooj02/interleave-qnx/commit/af9df1f3ce6ff2d115e94d2f2bb5b9a37884d0e3),
+Evidence as of commit [0d8edac46c4b5aff49ead6daa0bce64839f5bf36](https://github.com/woooj02/interleave-qnx/commit/0d8edac46c4b5aff49ead6daa0bce64839f5bf36),
 22 November 2026. Update the hash and date whenever a status changes, using the
 code revision against which the relevant checks were rerun.
 
@@ -253,7 +253,7 @@ code revision against which the relevant checks were rerun.
 | REQ-034 | Per-trial journals/replay observations; full-width receive-handle source; `tools/capture_trace.py` | Linux raw evidence retained. Native capture helper rejects host witnesses and marks correlation unverified; QNX kernel capture/correlation pending. |
 | REQ-035 | `src/interleave/operations.py::benchmark`; `tools/validate.py`; ignored `throughput/benchmark.json` | Linux reset/execution/collection timing samples generated. Required QNX throughput and VM calibration remain unmeasured. |
 | REQ-036 | Generated failure/replay/comparison reports; pending final native demonstration video | Local functioning workflow available for review. Final native video not produced. |
-| REQ-040 | `tools/check_publication.py`; staged hook; author/committer and history audits; ignored SDK/image/tool/run directories | Source and metadata publication checks pass. Authorship uses Aryan Neopane and the GitHub noreply address; repeat audit at public release. |
+| REQ-040 | `tools/check_publication.py`; staged hook; author/committer and history audits; `tests/test_sdk_setup.py`; ignored SDK/image/tool/run directories | Source and metadata publication checks pass. Local SDK sign-in uses a temporary owner-only options file; cleanup, injection rejection, log redaction, and failure status are tested. Authorship uses Aryan Neopane and the GitHub noreply address; repeat audit at public release. |
 | REQ-041 | Top-level `LICENSE`; upstream/JSON manifests; `tools/fetch_dependencies.py --check`; deployment license handling | Original MIT and pinned upstream Apache-2.0/MIT provenance preserved; dependency bootstrap executes no upstream scripts. |
 | REQ-042 | README implementation table; platform/ABI guards; `tests/test_process_backend.py::test_ssh_mode_cannot_label_a_linux_runner_as_qnx` | Linux execution, prepared QNX source, and unverified native milestones are explicit. Linux runner is rejected as QNX evidence. |
 | REQ-043 | GitHub creation/MIT metadata; README build/toolchain/API map; pending public repository/video and native clean-checkout evidence | Creation/license verified; reproducible instructions and QNX file map present. Submission release acceptance pending; repository remains private. |
