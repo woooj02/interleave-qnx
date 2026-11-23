@@ -12,7 +12,7 @@ from .report import write_report, write_replay_report, write_comparison
 from .process_backend import ProcessBackend
 from .operations import benchmark, doctor, deploy
 from .review import write_review
-from .evidence import audit_acceptance
+from .evidence import audit_acceptance, audit_report
 
 
 def load_campaign(path: Path) -> Campaign:
@@ -43,7 +43,7 @@ def main(argv=None) -> int:
     review.add_argument("acceptance", type=Path)
     review.add_argument("--output", type=Path, required=True)
     audit = commands.add_parser("audit", help="Reconstruct retained coverage, replay outcomes and evidence consistency")
-    audit.add_argument("acceptance", type=Path)
+    audit.add_argument("acceptance", type=Path, help="Acceptance bundle directory or one campaign report.json")
     audit.add_argument("--output", type=Path, help="Save the consistency audit as JSON")
     measure = commands.add_parser("benchmark", help="Measure reset, trial execution, and collection")
     measure.add_argument("--scenario", choices=["registry", "gateway"], default="registry")
@@ -64,7 +64,8 @@ def main(argv=None) -> int:
             print(json.dumps(write_review(args.acceptance, args.output)))
             return 0
         if args.command == "audit":
-            result = audit_acceptance(args.acceptance)
+            result = (audit_report(args.acceptance) if args.acceptance.is_file() or args.acceptance.suffix == ".json"
+                      else audit_acceptance(args.acceptance))
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
                 args.output.write_text(json.dumps(result, indent=2) + "\n")
@@ -124,12 +125,22 @@ def main(argv=None) -> int:
         if (old_bounds != new_bounds or old["platform"] != new["platform"]
                 or old["completion_policy"] != new["completion_policy"]
                 or old.get("checker_sha256") != new.get("checker_sha256")
-                or old.get("fault_placement_domain") != new.get("fault_placement_domain")):
-            raise ValueError("Comparison requires matching scenario, bounds, platform, completion policy, and contract checker")
+                or old.get("fault_placement_domain") != new.get("fault_placement_domain")
+                or old.get("target") != new.get("target")
+                or old.get("control_transport") != new.get("control_transport")
+                or old.get("restart_kind") != new.get("restart_kind")):
+            raise ValueError("Comparison requires matching scenario, bounds, platform, target identity, control transport, completion policy, and contract checker")
         baseline_failure = old.get("failure")
         baseline_has_violation = (old["status"] == "failure" and isinstance(baseline_failure, dict)
                                   and bool(baseline_failure.get("violations")))
         repaired = baseline_has_violation and new["status"] == "clean_within_bounds"
+        if baseline_has_violation:
+            for path, report in ((args.before, old), (args.after, new)):
+                if report["status"] in {"failure", "clean_within_bounds"}:
+                    checked = audit_report(path)
+                    if not checked["passed"]:
+                        issue = checked["issues"][0]
+                        raise ValueError("Comparison evidence failed audit: " + issue["file"] + ": " + issue["message"])
         summary = {"scenario": old["scenario"], "platform": old["platform"],
                    "before": old["status"], "after": new["status"],
                    "baseline_contains_violation": baseline_has_violation,

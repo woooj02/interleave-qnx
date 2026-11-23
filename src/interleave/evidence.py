@@ -106,7 +106,9 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
     _require(isinstance(runner, str) and re.fullmatch(r"[0-9a-f]{64}", runner) is not None,
              file, "Missing runner fingerprint")
     _require(fingerprint is None or runner == fingerprint, file, "Runner changed within the campaign")
-    _require(_integer(trial.get("trial_id"), 1), file, "Missing process trial identity")
+    legacy = report["platform"] == "host-threaded"
+    if not legacy:
+        _require(_integer(trial.get("trial_id"), 1), file, "Missing process trial identity")
     duration = trial.get("duration_seconds")
     _require(type(duration) in (int, float) and math.isfinite(duration) and duration >= 0,
              file, "Invalid trial duration")
@@ -138,11 +140,12 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
         cost += int(previous in enabled and actor != previous)
         _require(type(decision.get("preemptions")) is int and decision["preemptions"] == cost,
                  file, "Recorded preemption count differs from the actor order")
-        identity = (actor, decision.get("incarnation"))
-        occurrence = decision.get("occurrence")
-        _require(_integer(identity[1], 1) and _integer(occurrence) and occurrence > occurrences.get(identity, -1),
-                 file, "Checkpoint occurrence/incarnation is invalid")
-        occurrences[identity] = occurrence
+        if not legacy or "incarnation" in decision or "occurrence" in decision:
+            identity = (actor, decision.get("incarnation"))
+            occurrence = decision.get("occurrence")
+            _require(_integer(identity[1], 1) and _integer(occurrence) and occurrence > occurrences.get(identity, -1),
+                     file, "Checkpoint occurrence/incarnation is invalid")
+            occurrences[identity] = occurrence
         if report["platform"] == "qnx":
             _require(_integer(decision.get("receive_handle"), 1, (1 << 63) - 1), file, "Invalid full-width receive handle")
         previous = actor
@@ -151,7 +154,10 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
         _require(trial.get("restart_at") == placement, file, "Trial fault placement differs from the manifest")
         _require(type(trial.get("restarts")) is int and trial["restarts"] == campaign.max_restarts,
                  file, "Executed restart count differs from the campaign")
-        faults = trial.get("fault_decisions")
+        faults = trial.get("fault_decisions", [] if legacy else None)
+        if legacy:
+            _require(report.get("restart_kind") == "modeled_fixture" and not faults, file, "Legacy model claims a physical restart")
+            return violations(trial), runner
         _require(isinstance(faults, list) and len(faults) == trial["restarts"], file, "Fault action count differs from execution")
         for fault in faults:
             _require(fault.get("action") == "restart" and fault.get("placement_grant") == placement
@@ -168,8 +174,9 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
     return issues, runner
 
 
-def _campaign(files, scenario, variant, platform):
-    name = f"{scenario}-{variant}/report.json"
+def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, report_name="report.json", project_profile=True):
+    artifact_prefix = f"{scenario}-{variant}/" if artifact_prefix is None else artifact_prefix
+    name = artifact_prefix + report_name
     report = files.json(name)
     _require(report.get("scenario") == scenario and report.get("variant") == variant and report.get("platform") == platform,
              name, "Campaign identity differs from the acceptance bundle")
@@ -177,11 +184,13 @@ def _campaign(files, scenario, variant, platform):
     campaign = Campaign(**report["bounds"])
     _require(campaign.scenario == scenario and campaign.variant == variant, name, "Campaign bounds have a different identity")
     _require(report.get("completion_policy") == "continue_enabled_else_lowest_v1", name, "Unsupported completion policy")
-    _require(isinstance(report.get("source_manifest"), dict) and report["source_manifest"], name, "Missing source provenance")
-    placements = list(campaign.restart_placements or (0, 2)) if campaign.max_restarts else [0]
+    legacy = platform == "host-threaded"
+    if not legacy:
+        _require(isinstance(report.get("source_manifest"), dict) and report["source_manifest"], name, "Missing source provenance")
+    placements = [None] if legacy else list(campaign.restart_placements or (0, 2)) if campaign.max_restarts else [0]
     _require(isinstance(report.get("fault_placement_domain"), list)
-             and all(_integer(p, 0, 2) for p in report["fault_placement_domain"])
-             and report["fault_placement_domain"] == placements and report.get("fault_search") is True,
+             and (legacy or all(_integer(p, 0, 2) for p in report["fault_placement_domain"]))
+             and _same(report["fault_placement_domain"], placements) and report.get("fault_search") is (not legacy),
              name, "Declared fault domain differs from the campaign")
     _require(report.get("trial_journal") == "trials.jsonl", name, "Unsupported journal reference")
     if platform == "qnx":
@@ -193,7 +202,7 @@ def _campaign(files, scenario, variant, platform):
     count = 0
     fingerprint = first_passing = failure = None
     reductions = []
-    journal = f"{scenario}-{variant}/trials.jsonl"
+    journal = artifact_prefix + "trials.jsonl"
     for event in files.journal(journal):
         if event.get("phase") != "search":
             _require(failure is not None and event.get("phase") in {"reduce_constraint", "reduce_fault"}, journal, "Unexpected journal phase")
@@ -201,7 +210,7 @@ def _campaign(files, scenario, variant, platform):
             continue
         _require(failure is None and not reductions, journal, "Search continues after its reported failure")
         bound, placement = event["bound"], event["restart_at"]
-        _require(_integer(bound, 0, campaign.max_preemptions) and _integer(placement, 0, 2) and placement in placements,
+        _require(_integer(bound, 0, campaign.max_preemptions) and (legacy or _integer(placement, 0, 2)) and placement in placements,
                  journal, "Search exceeds its declared domain")
         if (bound, placement) != current:
             _require(not frontier, journal, "A search scope was left with unexplored checkpoint prefixes")
@@ -227,7 +236,7 @@ def _campaign(files, scenario, variant, platform):
         level["trials"] += 1; level["valid_orders"] += 1
         scope["trials"] += 1; scope["valid_orders"] += 1
         if issues:
-            _require(variant == "faulty", journal, "A repaired search contains a contract violation")
+            _require(not project_profile or variant == "faulty", journal, "A repaired search contains a contract violation")
             level["status"] = scope["status"] = "failure_found"
             failure = {"trial_number": count, "bound": bound, "restart_at": placement, "violations": issues,
                        "trial": event["trial"], "constraints": {str(i): d["actor"] for i, d in enumerate(event["trial"]["decisions"])}}
@@ -242,7 +251,8 @@ def _campaign(files, scenario, variant, platform):
     _require(count > 0 and type(report.get("total_trials")) is int and report["total_trials"] == count, name, "Trial total is unsupported by the journal")
     _require(_same(report.get("levels"), levels), name, "Coverage levels differ from reconstructed search evidence")
     _require(_same(report.get("sample_passing_trial"), first_passing), name, "Passing example is not the recorded complete search trial")
-    if variant == "fixed":
+    if report.get("status") == "clean_within_bounds":
+        _require(not project_profile or variant == "fixed", name, "Expected faulty acceptance case contains no counterexample")
         _require(failure is None and not frontier and current == (campaign.max_preemptions, placements[-1])
                  and report.get("status") == "clean_within_bounds" and report.get("failure") is None,
                  name, "Repaired search does not exhaust every declared bound and fault placement")
@@ -250,14 +260,16 @@ def _campaign(files, scenario, variant, platform):
     else:
         _require(failure is not None and report.get("status") == "failure" and _same(report.get("failure"), failure),
                  name, "Counterexample differs from retained search observations")
-        _require(failure["bound"] in {1, 2} and report.get("search_necessity_gate") is True,
+        _require(report.get("search_necessity_gate") is (failure["bound"] > 0)
+                 and (not project_profile or failure["bound"] in {1, 2}),
                  name, "Zero-preemption search necessity is not established")
         _reduction(report, campaign, reductions, journal, fingerprint)
-        _replay(files, report, fingerprint)
+        _replay(files, report, fingerprint, prefix=artifact_prefix, require_replay=project_profile)
     return {"case": f"{scenario}-{variant}", "search_trials": count, "reduction_trials": len(reductions),
             "complete_bounds": [l["preemption_bound"] for l in levels if l["status"] == "complete"],
             "runner_sha256": fingerprint, "bounds": report["bounds"], "target": report.get("target"),
-            "completion_policy": report["completion_policy"], "fault_placement_domain": placements}
+            "completion_policy": report["completion_policy"], "fault_placement_domain": placements,
+            "subject_status": report["status"]}
 
 
 def _reduction(report, campaign, events, file, fingerprint):
@@ -299,19 +311,20 @@ def _reduction(report, campaign, events, file, fingerprint):
                  file, f"Reduction {field} differs from its rechecked evidence")
 
 
-def _replay(files, report, fingerprint):
-    prefix = report["scenario"] + "-faulty/"
+def _replay(files, report, fingerprint, *, prefix, require_replay=True):
     witness = files.json(prefix + "witness.json")
-    replay = files.json(prefix + "replay.json")
     reduction = report["reduction"]
     campaign = Campaign(**reduction["campaign"])
     expected = {"platform": report["platform"], "campaign": reduction["campaign"], "bound": report["failure"]["bound"],
                 "constraints": reduction["constraints"], "failure_rule": reduction["failure_rule"],
                 "completion_policy": report["completion_policy"], "runner_sha256": fingerprint,
-                "checker_sha256": report["checker_sha256"], "source_manifest": report["source_manifest"],
+                "checker_sha256": report["checker_sha256"], "source_manifest": report.get("source_manifest"),
                 "restart_at": reduction["restart_at"]}
     for field, value in expected.items():
         _require(_same(witness.get(field), value), prefix + "witness.json", f"Witness {field} differs from discovered/reduced evidence")
+    if not require_replay and not (files.root / (prefix + "replay.json")).exists():
+        return
+    replay = files.json(prefix + "replay.json")
     for field, source in [("platform", "platform"), ("bounds", "campaign"), ("bound", "bound"),
                           ("constraints", "constraints"), ("failure_rule", "failure_rule"), ("completion_policy", "completion_policy"),
                           ("runner_sha256", "runner_sha256"), ("source_manifest", "source_manifest"), ("restart_at", "restart_at")]:
@@ -325,7 +338,7 @@ def _replay(files, report, fingerprint):
     for index, attempt in enumerate(attempts, 1):
         _require(attempt.get("attempt") == index, name, "Replay attempt numbering has a gap")
         trial = attempt["trial"]
-        observed, _ = _trial(trial, report, campaign, witness["bound"], constraints, witness["restart_at"], name, fingerprint)
+        observed, _ = _trial(trial, report, campaign, witness["bound"], constraints, witness.get("restart_at"), name, fingerprint)
         complete = trial["status"] == "complete"
         same = complete and witness["failure_rule"] in {v["rule"] for v in observed}
         _require(type(attempt.get("reproduced")) is bool and attempt["reproduced"] == same
@@ -341,7 +354,27 @@ def _replay(files, report, fingerprint):
     status = "reproduced" if all_same else "partial_reproduction" if counts["reproduced_runs"] else "not_reproduced"
     _require(replay.get("reproduced") is all_same and replay.get("status") == status
              and replay.get("reproduction_rate") == f"{counts['reproduced_runs']}/{len(attempts)}", name, "Replay summary contradicts its denominator")
-    _require(all_same, name, "Acceptance requires every requested replay to reproduce its predicate")
+    _require(not require_replay or all_same, name, "Acceptance requires every requested replay to reproduce its predicate")
+
+
+def audit_report(path: Path) -> dict:
+    path = Path(path)
+    files = _Files(path.parent)
+    issues, cases = [], []
+    platform = None
+    try:
+        report = files.json(path.name)
+        platform = report.get("platform")
+        _require(platform in {"qnx", "posix-process", "host-threaded"}, path.name, "Unsupported execution platform")
+        _require(report.get("status") in {"failure", "clean_within_bounds"}, path.name,
+                 "Campaign is inconclusive; no complete contract outcome is established")
+        cases.append(_campaign(files, report["scenario"], report["variant"], platform,
+                               artifact_prefix="", report_name=path.name, project_profile=False))
+    except (EvidenceError, ValueError, KeyError, TypeError, IndexError, OSError) as error:
+        issues.append({"file": getattr(error, "file", path.name), "message": getattr(error, "message", "Malformed or missing campaign evidence")})
+    return {"schema_version": 1, "mode": "campaign", "status": "consistent" if not issues else "inconsistent_or_incomplete",
+            "passed": not issues, "platform": platform, "issues": issues, "cases": cases, "artifacts_sha256": files.hashes,
+            "scope": "Evidence consistency for one completed campaign; a consistent failure remains an application violation. Legacy threaded models do not establish process restart or QNX execution."}
 
 
 def _benchmark(files, platform):

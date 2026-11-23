@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from interleave.cli import main
-from interleave.evidence import audit_acceptance
+from interleave.evidence import audit_acceptance, audit_report
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -104,3 +104,106 @@ def test_audit_rejects_ambiguous_json_and_scalar_types(evidence, tmp_path, corru
         addition = '"passed":false,' if corruption == "duplicate_member" else '"note":NaN,'
         path.write_text("{" + addition + path.read_text().lstrip()[1:])
     assert not audit_acceptance(root)["passed"]
+
+
+def test_one_campaign_can_be_audited_without_a_project_bundle_or_replay(evidence, tmp_path, capsys):
+    path = tmp_path / "one-campaign"
+    shutil.copytree(evidence / "registry-faulty", path)
+    (path / "replay.json").unlink()
+    result = audit_report(path / "report.json")
+    assert result["passed"] and result["cases"][0]["subject_status"] == "failure"
+    assert main(["audit", str(path / "report.json")]) == 0
+    assert json.loads(capsys.readouterr().out)["mode"] == "campaign"
+
+
+@pytest.mark.parametrize("corruption", ["incomplete_example", "truncated_scope", "empty_journal", "false_violations"])
+def test_ci_comparison_never_confirms_a_repair_from_unsupported_claims(evidence, tmp_path, capsys, corruption):
+    root = tmp_path / "input"; shutil.copytree(evidence, root)
+    if corruption == "empty_journal":
+        (root / "gateway-fixed/trials.jsonl").write_text("")
+    else:
+        path = root / "gateway-fixed/report.json"; data = json.loads(path.read_text())
+        if corruption == "incomplete_example": data["sample_passing_trial"]["status"] = "trial_timeout"
+        elif corruption == "truncated_scope": data["levels"] = data["levels"][:1]
+        else: data["sample_passing_trial"]["observations"]["consumer_samples"][0]["value"] = 999
+        path.write_text(json.dumps(data))
+    assert main(["compare", str(root / "gateway-faulty/report.json"), str(root / "gateway-fixed/report.json")]) == 2
+    assert "audit" in capsys.readouterr().err
+
+
+def test_ci_comparison_rejects_different_target_contexts(evidence, tmp_path, capsys):
+    root = tmp_path / "input"; shutil.copytree(evidence, root)
+    path = root / "gateway-fixed/report.json"; data = json.loads(path.read_text())
+    def alter(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "target" and isinstance(child, dict): child["architecture"] = "another-architecture"
+                else: alter(child)
+        elif isinstance(value, list):
+            for child in value: alter(child)
+    alter(data); path.write_text(json.dumps(data))
+    journal = root / "gateway-fixed/trials.jsonl"
+    events = [json.loads(line) for line in journal.read_text().splitlines()]
+    alter(events); journal.write_text("".join(json.dumps(e) + "\n" for e in events))
+    assert audit_report(path)["passed"]
+    assert main(["compare", str(root / "gateway-faulty/report.json"), str(path)]) == 2
+    assert "target identity" in capsys.readouterr().err
+
+
+def test_legacy_threaded_campaign_is_auditable_without_native_claims(tmp_path, capsys):
+    output = tmp_path / "legacy"
+    assert main(["--build-dir", str(ROOT / "build"), "--backend", "threaded", "run",
+                 str(ROOT / "campaigns/registry_faulty.yaml"), "--output", str(output)]) == 1
+    capsys.readouterr()
+    result = audit_report(output / "report.json")
+    assert result["passed"] and result["platform"] == "host-threaded"
+    assert "do not establish process restart or QNX" in result["scope"]
+    assert main(["--build-dir", str(ROOT / "build"), "--backend", "threaded", "replay",
+                 str(output / "witness.json"), "--runs", "3"]) == 0
+    assert audit_report(output / "report.json")["passed"]
+
+
+def test_auditing_a_failing_candidate_does_not_relabel_it_as_an_inconclusive_comparison(evidence, tmp_path, capsys):
+    root = tmp_path / "candidate"; shutil.copytree(evidence / "gateway-faulty", root)
+    def relabel(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "variant" and child == "faulty": value[key] = "fixed"
+                else: relabel(child)
+        elif isinstance(value, list):
+            for child in value: relabel(child)
+    # Synthetic candidate-role metadata around the same retained failing order;
+    # this tests role/outcome separation, not another claimed target execution.
+    for path in root.glob("*.json"):
+        data = json.loads(path.read_text()); relabel(data); path.write_text(json.dumps(data))
+    journal = root / "trials.jsonl"
+    events = [json.loads(line) for line in journal.read_text().splitlines()]
+    relabel(events); journal.write_text("".join(json.dumps(event) + "\n" for event in events))
+    assert audit_report(root / "report.json")["passed"]
+    assert main(["compare", str(evidence / "gateway-faulty/report.json"), str(root / "report.json")]) == 1
+    assert not json.loads(capsys.readouterr().out)["repair_confirmed_within_bounds"]
+
+
+def test_single_campaign_audit_preserves_a_zero_preemption_failure(evidence, tmp_path):
+    from interleave.engine import make_witness
+    root = tmp_path / "normal-failure"; root.mkdir()
+    original = json.loads((evidence / "registry-faulty/report.json").read_text())
+    first = json.loads((evidence / "registry-faulty/trials.jsonl").read_text().splitlines()[0])
+    first["trial"]["observations"]["remaining_active_logs"] = 1
+    report = dict(original)
+    report.pop("sample_passing_trial", None)
+    report.update(total_trials=1, search_necessity_gate=False, levels=[{"preemption_bound": 0, "status": "failure_found",
+        "trials": 1, "valid_orders": 1, "placements": [{"restart_at": 0, "trials": 1, "valid_orders": 1, "status": "failure_found"}]}])
+    constraints = {str(i): d["actor"] for i, d in enumerate(first["trial"]["decisions"])}
+    report["failure"] = {"trial_number": 1, "bound": 0, "restart_at": 0,
+        "violations": [{"rule": "recovery_complete", "detail": "A transaction log remains active"}],
+        "trial": first["trial"], "constraints": constraints}
+    counts = {"executed_grants": len(constraints), "constraints": len(constraints), "restarts": 0}
+    report["reduction"] = {"status": "no_verified_reduction", "before": counts, "after": counts,
+        "constraints": constraints, "trial": first["trial"], "campaign": report["bounds"], "restart_at": 0,
+        "failure_rule": "recovery_complete", "candidates_rechecked": 0, "fault_candidates_rechecked": 0}
+    (root / "report.json").write_text(json.dumps(report))
+    (root / "trials.jsonl").write_text(json.dumps(first) + "\n")
+    (root / "witness.json").write_text(json.dumps(make_witness(report)))
+    result = audit_report(root / "report.json")
+    assert result["passed"] and result["cases"][0]["subject_status"] == "failure"

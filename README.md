@@ -70,6 +70,8 @@ Audit an acceptance bundle without running its target:
 
 ```sh
 interleave audit runs/local-acceptance --output runs/local-audit.json
+# Or audit one campaign without the full acceptance bundle:
+interleave audit runs/gateway-faulty/report.json --output runs/discovery-audit.json
 ```
 
 The audit reconstructs the explored checkpoint-prefix frontier from every search
@@ -80,6 +82,19 @@ acceptance evidence; exit 2 includes file-specific diagnostics. The review runs
 this audit before exporting and includes the receipt and original evidence.
 This validates the supplied records, not the trustworthiness of their origin
 or coverage of undeclared operating-system events.
+
+For one campaign, exit 0 means its completed evidence is consistent, including
+a correctly documented failure. `run` and `compare` retain the application
+outcome exit codes above. A single discovery can be audited before replay or
+before a repaired counterpart exists. Before confirming a repair, `compare`
+audits the completed campaign journals and checks matching target identity and
+control transport. An unsupported clean claim exits 2.
+
+Evidence is pinned to its contract checker. After changing the oracle,
+regenerate acceptance and witnesses, or use the historical code revision;
+editing a fingerprint does not make old evidence compatible. The
+[oracle/consistency validation receipt](docs/consistency-validation.json) records
+the newer native run separately from the preserved initial native receipt.
 
 Or run each part directly:
 
