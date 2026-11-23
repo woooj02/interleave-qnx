@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "verified_source_commit": "08d681117b799c7bf71e99516968855ed15d1dc2",
+  "verified_utc": "2026-11-23T06:36:31.667226+00:00",
+  "evidence_type": "Curated summary of actual local QNX execution; raw run artifacts remain ignored",
+  "environment": {
+    "system": "QNX",
+    "release": "8.0.0",
+    "target": "x86_64 QEMU",
+    "kernel": "procnto-smp-instr",
+    "qemu_version": "8.2.2",
+    "accelerator": "KVM",
+    "vcpus": 2,
+    "ram_mib": 2048,
+    "toolchain": "q++ -Vgcc_ntox86_64, C++17",
+    "compiler": "12.2.0",
+    "sdp_baseline": "com.qnx.qnx800/8.0.0.00141T202311271501L",
+    "quickstart_package": "com.qnx.qnx800.quickstart.qemu/0.5.0.00050T202609021847L"
+  },
+  "acceptance": {
+    "schema_version": 1,
+    "platform": "qnx",
+    "checks": {
+      "control_probes": true,
+      "throughput": true,
+      "registry_faulty_replay": true,
+      "registry_faulty": true,
+      "registry_fixed": true,
+      "gateway_faulty_replay": true,
+      "gateway_faulty": true,
+      "gateway_fixed": true
+    },
+    "passed": true
+  },
+  "control_probes": {
+    "interleave-checkpoint-probe": {
+      "platform": "qnx",
+      "probe": "checkpoint",
+      "grants": 4,
+      "passed": true
+    },
+    "interleave-control-probe": {
+      "channel_abort_releases_sender": true,
+      "coordinator_death_releases_sender": true,
+      "passed": true,
+      "platform": "qnx",
+      "probe": "control-lifecycle",
+      "receive_handle_bytes": 8,
+      "schema_version": 1,
+      "stale_grant_rejected": true,
+      "timeout": {
+        "late_reply_rejected": true,
+        "sender_timeout_observed": true
+      }
+    }
+  },
+  "cases": {
+    "gateway-faulty": {
+      "status": "failure",
+      "platform": "qnx",
+      "total_trials": 8,
+      "levels": [
+        {
+          "preemption_bound": 0,
+          "status": "complete",
+          "trials": 5,
+          "valid_orders": 5,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 2,
+              "valid_orders": 2,
+              "status": "complete"
+            },
+            {
+              "restart_at": 2,
+              "trials": 3,
+              "valid_orders": 3,
+              "status": "complete"
+            }
+          ]
+        },
+        {
+          "preemption_bound": 1,
+          "status": "failure_found",
+          "trials": 3,
+          "valid_orders": 3,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 3,
+              "valid_orders": 3,
+              "status": "failure_found"
+            }
+          ]
+        }
+      ],
+      "first_failure": {
+        "bound": 1,
+        "trial_number": 8
+      },
+      "search_necessity_gate": true,
+      "replay_rate": "20/20",
+      "reduction": {
+        "before": {
+          "executed_grants": 13,
+          "constraints": 13,
+          "restarts": 1
+        },
+        "after": {
+          "executed_grants": 13,
+          "constraints": 1,
+          "restarts": 1
+        },
+        "fault_candidates_rechecked": 1
+      }
+    },
+    "gateway-fixed": {
+      "status": "clean_within_bounds",
+      "platform": "qnx",
+      "total_trials": 45,
+      "levels": [
+        {
+          "preemption_bound": 0,
+          "status": "complete",
+          "trials": 5,
+          "valid_orders": 5,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 2,
+              "valid_orders": 2,
+              "status": "complete"
+            },
+            {
+              "restart_at": 2,
+              "trials": 3,
+              "valid_orders": 3,
+              "status": "complete"
+            }
+          ]
+        },
+        {
+          "preemption_bound": 1,
+          "status": "complete",
+          "trials": 15,
+          "valid_orders": 15,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 6,
+              "valid_orders": 6,
+              "status": "complete"
+            },
+            {
+              "restart_at": 2,
+              "trials": 9,
+              "valid_orders": 9,
+              "status": "complete"
+            }
+          ]
+        },
+        {
+          "preemption_bound": 2,
+          "status": "complete",
+          "trials": 25,
+          "valid_orders": 25,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 10,
+              "valid_orders": 10,
+              "status": "complete"
+            },
+            {
+              "restart_at": 2,
+              "trials": 15,
+              "valid_orders": 15,
+              "status": "complete"
+            }
+          ]
+        }
+      ]
+    },
+    "registry-faulty": {
+      "status": "failure",
+      "platform": "qnx",
+      "total_trials": 5,
+      "levels": [
+        {
+          "preemption_bound": 0,
+          "status": "complete",
+          "trials": 2,
+          "valid_orders": 2,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 2,
+              "valid_orders": 2,
+              "status": "complete"
+            }
+          ]
+        },
+        {
+          "preemption_bound": 1,
+          "status": "failure_found",
+          "trials": 3,
+          "valid_orders": 3,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 3,
+              "valid_orders": 3,
+              "status": "failure_found"
+            }
+          ]
+        }
+      ],
+      "first_failure": {
+        "bound": 1,
+        "trial_number": 5
+      },
+      "search_necessity_gate": true,
+      "replay_rate": "20/20",
+      "reduction": {
+        "before": {
+          "executed_grants": 6,
+          "constraints": 6,
+          "restarts": 0
+        },
+        "after": {
+          "executed_grants": 6,
+          "constraints": 2,
+          "restarts": 0
+        },
+        "fault_candidates_rechecked": 0
+      }
+    },
+    "registry-fixed": {
+      "status": "clean_within_bounds",
+      "platform": "qnx",
+      "total_trials": 22,
+      "levels": [
+        {
+          "preemption_bound": 0,
+          "status": "complete",
+          "trials": 2,
+          "valid_orders": 2,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 2,
+              "valid_orders": 2,
+              "status": "complete"
+            }
+          ]
+        },
+        {
+          "preemption_bound": 1,
+          "status": "complete",
+          "trials": 6,
+          "valid_orders": 6,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 6,
+              "valid_orders": 6,
+              "status": "complete"
+            }
+          ]
+        },
+        {
+          "preemption_bound": 2,
+          "status": "complete",
+          "trials": 14,
+          "valid_orders": 14,
+          "placements": [
+            {
+              "restart_at": 0,
+              "trials": 14,
+              "valid_orders": 14,
+              "status": "complete"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "registry_timing": {
+    "runs": 20,
+    "warmup_runs": 3,
+    "p50_seconds": 0.0050024749943986535,
+    "p95_seconds": 0.0058193959994241595,
+    "elapsed_seconds": 0.10183593805413693,
+    "timeout_rate": 0.0,
+    "inconclusive_runs": 0,
+    "completed_trials_per_minute": 11783.65931447569,
+    "quantile_method": "nearest_rank"
+  },
+  "isolation": {
+    "platform": "qnx",
+    "checks": {
+      "depth_abort_inconclusive": true,
+      "invalid_schedule_inconclusive": true,
+      "subsequent_trial_completed": true,
+      "persistent_session_reused": true,
+      "invalid_manifest_rejected": true,
+      "session_recovers_after_rejection": true,
+      "no_restart_control_clean": true,
+      "shared_memory_cleaned": true
+    },
+    "passed": true
+  },
+  "kernel_trace": {
+    "path": "kernel.kev",
+    "sha256": "544ec8e84ead1cacd3fa39d473ab3042409973ae19e022016c3fa4f7112de905",
+    "size_bytes": 19757655,
+    "requested_seconds": 20,
+    "mode": "wide",
+    "file_limit": "32M",
+    "correlation": "20/20 process and IPC grant orders corroborated; upper receive-ID bits unverified",
+    "scope": "Process lifetimes, restart signal/order, and IPC arrival/grant order linked by recorded PID/incarnation",
+    "replay_rate": "20/20",
+    "correlation_artifact": "runs/native-trace/correlation.json",
+    "process_and_ipc_attempts_corroborated": 20,
+    "receive_id_limit": "The installed decoder displays 32-bit receive IDs. Matching uses those low bits with coordinator/sender PID, actor and process lifetime; upper bits are not corroborated.",
+    "trial_id_limit": "Trial IDs are linked through replay process records; they are not decoded from kernel payloads."
+  },
+  "fresh_local_clone": {
+    "source_commit": "08d681117b799c7bf71e99516968855ed15d1dc2",
+    "dependencies_fetched_and_hash_checked": true,
+    "four_binaries_byte_identical": true,
+    "acceptance": {
+      "schema_version": 1,
+      "platform": "qnx",
+      "checks": {
+        "control_probes": true,
+        "throughput": true,
+        "registry_faulty_replay": true,
+        "registry_faulty": true,
+        "registry_fixed": true,
+        "gateway_faulty_replay": true,
+        "gateway_faulty": true,
+        "gateway_fixed": true
+      },
+      "passed": true
+    },
+    "prerequisites_reused": "The same activated SDK and local QNX guest; host Python dependencies already installed"
+  },
+  "runner_sha256": {
+    "interleave-process-before": "ab0548285ae71d617c80c429ed291f96ee07b6e5d0b98b651a7bd6863cbecd31",
+    "interleave-process-after": "c8f0a5ac1703d68344eacb52db4d91c31e73b3e3de49a92e24428771effe83cf",
+    "interleave-checkpoint-probe": "304e395a1dae5ef7deb4c2084bdcf02921a5a3f5d57dfe151e8de1cf5ad6b4bd",
+    "interleave-control-probe": "4e5e1e5826a7eb38916f9f4f96d9241e776623875ef6fe65c9b45866042d32f2"
+  },
+  "host_tests": {
+    "passed": 81,
+    "command": "env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q"
+  },
+  "local_artifacts_sha256": {
+    "runs/native-acceptance/acceptance.json": "c6c06d3a5cab22269cd1749830d877eb2e7281b522e4a0fe398e90c913d64747",
+    "runs/native-acceptance/probes.json": "892851d664df39817194deb9c626d474b954320ea5174bbb67f280cf5599fcd8",
+    "runs/native-acceptance/isolation.json": "1fbf97dce4b9b8fc1fa820843ab4f6e88403819e1088b8970486ee46b7596355",
+    "runs/native-acceptance/throughput/benchmark.json": "1ba2c7f71693a0b9755a2925fc6b33c7b5768986ae1b0bd7888694f300a94981",
+    "runs/native-clean-acceptance/acceptance.json": "c6c06d3a5cab22269cd1749830d877eb2e7281b522e4a0fe398e90c913d64747",
+    "runs/native-trace/kernel.kev": "544ec8e84ead1cacd3fa39d473ab3042409973ae19e022016c3fa4f7112de905",
+    "runs/native-trace/kernel.txt": "a37a0879e71af1eaac8bcb62d3f083502dc57557a0766752e65eac1a338c8543",
+    "runs/native-trace/replay.json": "eed68103f390053e3c88f0967bb6c7b4e2643233182804202a78759632cfda49",
+    "runs/native-trace/correlation.json": "5f9f1cf615060aede89101619d4cfa984f591ff160978d1eeebd0b4b2bc801cd"
+  }
+}
