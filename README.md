@@ -158,6 +158,25 @@ lifecycle probe. The exact SDK package version, compiler, OS release, and target
 configuration must be recorded with actual native evidence; native results are
 not yet available in this checkout.
 
+If Software Center is installed but requires its own myQNX sign-in, run this in
+your local terminal before cross-building:
+
+```sh
+python3 tools/install_sdk.py
+```
+
+It prompts for your password with input hidden, activates your assigned license,
+and installs SDP 8 plus the official QEMU image into `.cache/qnx800`. This path is
+detected by `build_qnx.py`. The helper uses QNX's documented
+[options-file authentication](https://www.qnx.com/developers/docs/qsc/com.qnx.doc.qsc.user_guide/topic/commandline_qsc.html)
+to keep credentials out of process arguments and QSC's command-line logging.
+The temporary credentials file has owner-only permissions and is removed on
+completion, failure, or a normal interruption. Diagnostics and setup status stay
+in ignored `.cache/qnx-software-center/`; never commit vendor configuration,
+credentials, license files, or SDK contents. A browser sign-in alone does not
+authenticate Software Center. SDK installation does not establish native
+execution.
+
 Configure an SSH host alias locally for the QEMU guest. Keep addresses, identity
 files, credentials, and license settings outside the repository. Deploy the
 cross-built binaries into a versioned release directory:
