@@ -94,6 +94,9 @@ The standard exit codes, reduction journals, replay denominator and audit rules
 apply. These commands require actual target evidence: host oracle tests and a
 successful cross-build alone do not establish native conformance. Existing
 historical receipts retain their original source and checker fingerprints.
+The 600-second wall budget permits cooling pauses between whole trials on a
+resource-limited laptop. Both comparison roles retain the same 100-trial,
+12-grant and k=2 caps. A cooling pause does not grant another search decision.
 
 ## Engineering map
 

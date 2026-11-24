@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 
 import yaml
 
@@ -137,8 +139,19 @@ def main(argv=None) -> int:
                               "levels": result["levels"]}))
             return 1 if result["status"] == "failure" else 0 if result["status"] == "clean_within_bounds" else 2
         if args.command == "replay":
-            result = replay_witness(witness, backend, args.runs)
-            write_replay_report(args.output or args.witness.parent, result)
+            directory = args.output or args.witness.parent
+            directory.mkdir(parents=True, exist_ok=True)
+            descriptor, name = tempfile.mkstemp(prefix="replay-attempts-", suffix=".jsonl", dir=directory)
+            with os.fdopen(descriptor, "w") as journal:
+                def record_attempt(event):
+                    journal.write(json.dumps(event) + "\n")
+                    journal.flush()
+                try:
+                    result = replay_witness(witness, backend, args.runs, record_attempt)
+                except KeyboardInterrupt:
+                    print("Replay interrupted; retained attempt journal: " + Path(name).name, file=sys.stderr)
+                    return 2
+            write_replay_report(directory, result)
             print(json.dumps({key: value for key, value in result.items() if key != "trials"}))
             return 0 if result["reproduced"] else 2
         old = json.loads(args.before.read_text())

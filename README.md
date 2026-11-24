@@ -120,6 +120,13 @@ this audit before exporting and includes the receipt and original evidence.
 This validates the supplied records, not the trustworthiness of their origin
 or coverage of undeclared operating-system events.
 
+CLI replay also flushes a new `replay-attempts-*.jsonl` diagnostic journal as each
+attempt starts and completes. On interruption it retains completed observations
+and any started attempt whose target outcome remains unknown. Ctrl-C exits 2;
+an unfinished journal does not establish a reproduction rate or a clean result.
+Start markers record the host call; completed records supply target observations.
+The completed `replay.json` remains the artifact used by the evidence audit.
+
 For one campaign, exit 0 means its completed evidence is consistent, including
 a correctly documented failure. `run` and `compare` retain the application
 outcome exit codes above. A single discovery can be audited before replay or

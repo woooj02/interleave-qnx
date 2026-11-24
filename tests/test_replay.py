@@ -1,4 +1,5 @@
 import copy
+import json
 
 import pytest
 
@@ -84,3 +85,27 @@ def test_replay_rejects_changed_runner_or_policy_before_execution(field, value, 
 def test_replay_rejects_invalid_repeat_count(runs):
     with pytest.raises(ValueError, match="Replay runs"):
         replay_witness(witness(), ScriptedBackend([]), runs=runs)
+
+
+def test_cli_interruption_preserves_completed_and_unconfirmed_attempts(tmp_path, monkeypatch, capsys):
+    from interleave import cli
+    def interrupted():
+        yield trial()
+        yield trial(status="trial_timeout")
+        raise KeyboardInterrupt
+    backend = ScriptedBackend(interrupted())
+    monkeypatch.setattr(cli, "LocalBackend", lambda _: backend)
+    path = tmp_path / "witness.json"
+    path.write_text(json.dumps(witness()))
+    directory = tmp_path / "replay"
+    assert cli.main(["--backend", "threaded", "replay", str(path), "--runs", "3", "--output", str(directory)]) == 2
+    files = list(directory.glob("replay-attempts-*.jsonl"))
+    assert len(files) == 1
+    events = [json.loads(line) for line in files[0].read_text().splitlines()]
+    assert [(event["phase"], event["attempt"]) for event in events] == [
+        ("replay_attempt_started", 1), ("replay_attempt_completed", 1),
+        ("replay_attempt_started", 2), ("replay_attempt_completed", 2), ("replay_attempt_started", 3)]
+    assert events[1]["reproduced"] is True
+    assert events[3]["trial"]["status"] == "trial_timeout" and events[3]["reproduced"] is False
+    assert not (directory / "replay.json").exists()
+    assert "interrupted" in capsys.readouterr().err.lower()

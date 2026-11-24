@@ -8,6 +8,6 @@ bounds:
   max_preemptions: 2
   max_grants: 12
   max_trials: 100
-  max_seconds: 90
+  max_seconds: 600
   trial_timeout: 10
   max_restarts: 1

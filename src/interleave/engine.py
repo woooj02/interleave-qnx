@@ -290,7 +290,7 @@ def reduce_failure(campaign: Campaign, backend, failure: dict, record_trial=None
             "budget_limited" if budget_exhausted else "one_constraint_at_a_time"}
 
 
-def replay_witness(witness: dict, backend, runs: int = 20) -> dict:
+def replay_witness(witness: dict, backend, runs: int = 20, record_attempt=None) -> dict:
     """Measure the same predicate across fresh executions of one witness."""
     if type(runs) is not int or not 1 <= runs <= 10000:
         raise ValueError("Replay runs must be an integer between 1 and 10000")
@@ -324,6 +324,8 @@ def replay_witness(witness: dict, backend, runs: int = 20) -> dict:
     if "source_manifest" in witness:
         result["source_manifest"] = witness["source_manifest"]
     for attempt in range(1, runs + 1):
+        if record_attempt:
+            record_attempt({"phase": "replay_attempt_started", "attempt": attempt})
         trial = run_trial(backend, campaign, witness["bound"], constraints, witness.get("restart_at"))
         if trial.get("runner_sha256") != witness["runner_sha256"]:
             raise ValueError("Witness runner fingerprint changed during replay")
@@ -340,6 +342,8 @@ def replay_witness(witness: dict, backend, runs: int = 20) -> dict:
         result["inconclusive_runs"] += trial["status"] != "complete"
         result["trials"].append({"attempt": attempt, "reproduced": reproduced,
                                  "violations": observed, "trial": trial})
+        if record_attempt:
+            record_attempt({"phase": "replay_attempt_completed", **result["trials"][-1]})
     result["reproduction_rate"] = f"{result['reproduced_runs']}/{result['attempted_runs']}"
     result["reproduced"] = result["reproduced_runs"] == runs
     result["status"] = ("reproduced" if result["reproduced"] else "partial_reproduction"
