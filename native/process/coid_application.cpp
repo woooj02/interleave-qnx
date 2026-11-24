@@ -28,6 +28,8 @@ int ping(int coid) {
 }
 
 void peer(const WorkerConfig& config, SharedState& state) {
+    const int owner = ConnectAttach(0, config.server, config.channel, _NTO_SIDE_CHANNEL, 0);
+    require(owner >= 0, "peer_owner_connection_failed");
     int channel = ChannelCreate(0);
     require(channel >= 0, "peer_channel_failed");
     {
@@ -41,9 +43,9 @@ void peer(const WorkerConfig& config, SharedState& state) {
     }
     for (;;) {
         // A peer has no actor MsgSend to unblock when its coordinator dies.
-        // Bound the receive and verify the actual parent, avoiding a PID-only
-        // liveness test against a potentially reused process number.
-        require(getppid() == config.server, "connection_coordinator_lost");
+        // Retain this connection for the peer's whole lifetime. Its kernel
+        // object identifies the original coordinator even after PID reuse.
+        require(ConnectServerInfo(0, owner, nullptr) == owner, "connection_coordinator_lost");
         std::uint64_t timeout = 500000000;
         require(TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &timeout, nullptr) == 0,
                 "peer_receive_timer_failed");
@@ -56,6 +58,7 @@ void peer(const WorkerConfig& config, SharedState& state) {
         if (request == -1) break;
     }
     require(ChannelDestroy(channel) == 0, "peer_channel_cleanup_failed");
+    require(ConnectDetach(owner) == 0, "peer_owner_cleanup_failed");
 }
 
 void manager(const WorkerConfig& config, SharedState& state) {
@@ -146,11 +149,12 @@ int parent_loss_probe(const char* executable) {
     if (controller == 0) {
         close(descriptors[0]);
         try {
+            Server control;
             const std::string memory = "/interleave-" + std::to_string(getpid()) + "-1";
             Memory owned(memory, true);
             std::vector<std::string> args{executable, "--worker", "--role", "coid-peer", "--memory", memory,
                 "--trial", "1", "--incarnation", "1", "--server", std::to_string(getpid()),
-                "--channel", "-1", "--restarts", "0"};
+                "--channel", std::to_string(control.channel()), "--restarts", "0"};
             for (unsigned i = 0; i < 4; ++i) {
                 args.push_back("--fd" + std::to_string(i)); args.push_back("-1");
             }
