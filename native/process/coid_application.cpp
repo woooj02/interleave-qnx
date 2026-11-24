@@ -1,8 +1,14 @@
 #include "harness.hpp"
 #include "build_metadata.hpp"
 #include <exception>
+#include <iostream>
 #include <mutex>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <thread>
+
+extern char** environ;
 
 using namespace interleave::process;
 namespace {
@@ -34,8 +40,16 @@ void peer(const WorkerConfig& config, SharedState& state) {
         pthread_cond_broadcast(&state.changed);
     }
     for (;;) {
+        // A peer has no actor MsgSend to unblock when its coordinator dies.
+        // Bound the receive and verify the actual parent, avoiding a PID-only
+        // liveness test against a potentially reused process number.
+        require(getppid() == config.server, "connection_coordinator_lost");
+        std::uint64_t timeout = 500000000;
+        require(TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &timeout, nullptr) == 0,
+                "peer_receive_timer_failed");
         int request = 0;
         rcvid_t received = MsgReceive(channel, &request, sizeof(request), nullptr);
+        if (received == -1 && errno == ETIMEDOUT) continue;
         require(received > 0, "peer_receive_failed");
         int generation = static_cast<int>(config.incarnation);
         require(MsgReply(received, 0, &generation, sizeof(generation)) == 0, "peer_reply_failed");
@@ -123,9 +137,65 @@ void worker(const WorkerConfig& config, SharedState& state) {
     else if (config.role == "coid-manager") manager(config, state);
     else throw std::runtime_error("unsupported_connection_role");
 }
+
+int parent_loss_probe(const char* executable) {
+    int descriptors[2];
+    require(pipe(descriptors) == 0, "probe_pipe_failed");
+    pid_t controller = fork();
+    require(controller >= 0, "probe_controller_failed");
+    if (controller == 0) {
+        close(descriptors[0]);
+        try {
+            const std::string memory = "/interleave-" + std::to_string(getpid()) + "-1";
+            Memory owned(memory, true);
+            std::vector<std::string> args{executable, "--worker", "--role", "coid-peer", "--memory", memory,
+                "--trial", "1", "--incarnation", "1", "--server", std::to_string(getpid()),
+                "--channel", "-1", "--restarts", "0"};
+            for (unsigned i = 0; i < 4; ++i) {
+                args.push_back("--fd" + std::to_string(i)); args.push_back("-1");
+            }
+            std::vector<char*> pointers;
+            for (auto& arg : args) pointers.push_back(arg.data());
+            pointers.push_back(nullptr);
+            pid_t child;
+            require(posix_spawn(&child, executable, nullptr, nullptr, pointers.data(), environ) == 0,
+                    "probe_peer_spawn_failed");
+            { Lock lock(owned.state()); while (!owned.state().coid_old_ready) lock.wait(); }
+            require(write(descriptors[1], &child, sizeof(child)) == sizeof(child), "probe_identity_failed");
+            _exit(0);  // Deliberately bypass the owning Memory destructor.
+        } catch (...) { _exit(92); }
+    }
+    close(descriptors[1]);
+    pollfd descriptor{descriptors[0], POLLIN, 0};
+    require(poll(&descriptor, 1, 4000) > 0, "probe_peer_start_timeout");
+    pid_t child = 0;
+    require(read(descriptors[0], &child, sizeof(child)) == sizeof(child) && child > 0, "probe_peer_identity_missing");
+    close(descriptors[0]);
+    int status = 0;
+    require(waitpid(controller, &status, 0) == controller && WIFEXITED(status) && WEXITSTATUS(status) == 0,
+            "probe_controller_exit_failed");
+    const std::string memory = "/interleave-" + std::to_string(controller) + "-1";
+    const auto deadline = Clock::now() + std::chrono::seconds(6);
+    bool exited = false, unlinked = false;
+    do {
+        exited = kill(child, 0) == -1 && errno == ESRCH;
+        int fd = shm_open(memory.c_str(), O_RDWR, 0);
+        unlinked = fd == -1 && errno == ENOENT;
+        if (fd >= 0) close(fd);
+        if (exited && unlinked) break;
+        timespec pause{0, 50000000}; nanosleep(&pause, nullptr);
+    } while (Clock::now() < deadline);
+    std::cout << std::boolalpha << "{\"schema_version\":1,\"platform\":\"qnx\",\"peer_exit_after_coordinator_loss\":"
+              << exited << ",\"shared_memory_unlinked\":" << unlinked << ",\"passed\":" << (exited && unlinked) << "}\n";
+    return exited && unlinked ? 0 : 2;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--probe-parent-loss") {
+        try { return parent_loss_probe(argv[0]); }
+        catch (...) { std::cerr << "Connection parent-loss probe incomplete\n"; return 2; }
+    }
     const Application application{HarnessApiVersion, "qnx-coid-recovery", Fixed ? "fixed" : "faulty",
                                   INTERLEAVE_SOURCE_MANIFEST, CoidProfile, worker};
     return run_application(argc, argv, application);

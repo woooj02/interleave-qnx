@@ -57,6 +57,10 @@ The coordinator holds the manager alive until it completes its independent
 observation. Every trial owns its child processes and shared-memory object.
 Unsupported control, timeout or failed shutdown invalidates the trial and
 cleans up those owned resources.
+The endpoint's receive is timed and checks its actual parent, so coordinator
+loss also retires a peer that has no actor control connection. The optional
+`interleave-coid-before --probe-parent-loss` check exercises that path and checks
+both process exit and shared-memory removal.
 
 ## Build and reproduce
 
