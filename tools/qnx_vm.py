@@ -164,7 +164,12 @@ def start(sdk, state, cpus=1):
                "-accel", accelerator + (",thread=multi" if accelerator == "tcg" else ""),
                "-cpu", "host" if accelerator == "kvm" else "max", "-smp", str(cpus), "-m", "2G",
                "-kernel", str(image / "output/ifs.bin"),
-               "-drive", "file=" + str(image / "output/disk-qemu.vmdk") + ",if=ide,format=vmdk",
+               # mkqnximage's disk-qemu is the flat disk behind its VMDK descriptor.
+               # Use it directly: descriptor CID updates can damage descriptors
+               # without a standalone CID field after repeated writable opens.
+               # Each boot writes only to QEMU's disposable overlay. Deploy again
+               # after a restart; an experiment must never mutate the base image.
+               "-drive", "file=" + str(image / "output/disk-qemu") + ",if=ide,format=raw,snapshot=on",
                "-netdev", f"user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22",
                # Direct kernel boot needs no PXE ROM; this also works with a minimal QEMU install.
                "-device", "virtio-net-pci,netdev=net0,romfile=",
@@ -176,11 +181,12 @@ def start(sdk, state, cpus=1):
         raise RuntimeError("QEMU launch failed; inspect the private qemu.log locally")
     receipt = {"schema_version": 1, "accelerator": accelerator, "cpus": cpus, "ram_mib": 2048,
                "ssh_alias": ALIAS, "ssh_config": str(config), "kernel": "procnto-smp-instr",
-               "image": "compact-sdp8", "pid": int(pidfile.read_text().strip())}
+               "image": "compact-sdp8", "disk_policy": "disposable-overlay-per-boot",
+               "disk_format": "raw", "pid": int(pidfile.read_text().strip())}
     (state / "vm.json").write_text(json.dumps(receipt, indent=2) + "\n")
     return {"status": "started", "accelerator": accelerator, "cpus": cpus, "ram_mib": 2048,
             "ssh_alias": ALIAS, "host_key_checking": "pinned", "network": "loopback-only SSH; guest egress restricted",
-            "native_acceptance": "not_checked"}
+            "disk_policy": "disposable-overlay-per-boot", "native_acceptance": "not_checked"}
 
 
 def main():

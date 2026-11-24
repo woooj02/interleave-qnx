@@ -317,7 +317,10 @@ ssh -F "$INTERLEAVE_SSH_CONFIG" interleave-native uname -srm
 
 Allow the guest to finish booting before deploying. `status` and `stop` manage
 this guest through its private QMP socket. The image, keys, logs, and SDK stay
-in ignored `.cache/`. Alternatively, use an existing QNX guest and your own SSH
+in ignored `.cache/`. Each boot uses a disposable disk overlay: deployments and
+guest files disappear when the guest stops. Deploy again after every boot and
+copy evidence to the host before stopping. The base image stays unchanged.
+Alternatively, use an existing QNX guest and your own SSH
 host alias; omit `INTERLEAVE_SSH_CONFIG` to use your normal OpenSSH settings.
 
 Deploy the cross-built binaries into a versioned release directory:
