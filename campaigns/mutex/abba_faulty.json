@@ -1,0 +1,6 @@
+{
+  "schema_version": 2,
+  "application": {"program": "mutex-abba-before", "workers": 2},
+  "variant": "faulty",
+  "bounds": {"max_preemptions": 2, "max_grants": 32, "max_trials": 500, "max_seconds": 300, "trial_timeout": 30}
+}

@@ -1,0 +1,78 @@
+"""End-to-end artifact/CI semantics using explicitly synthetic execution data."""
+from copy import deepcopy
+import hashlib
+import json
+import pytest
+from interleave.sync_cli import main
+from interleave.sync_audit import audit
+from test_sync import clean, self_cycle
+
+
+class AnalyticalBackend:
+    platform = "qnx"
+    completion_policy = "continue_enabled_else_lowest_v1"
+    supports_fault_search = False
+    def __init__(self, *_): pass
+    def __enter__(self): return self
+    def __exit__(self, *_): pass
+    def fingerprint(self, _): return "a" * 64
+    def run(self, campaign, bound, constraints):
+        t = deepcopy(self_cycle() if campaign.program == "bad" else clean())
+        t["bound"], t["variant"] = bound, campaign.variant
+        return t
+
+
+def campaign(tmp_path, program):
+    path = tmp_path / (program + ".json")
+    path.write_text(json.dumps(dict(schema_version=2, application=dict(program=program, workers=1), bounds=dict(max_preemptions=0))))
+    return path
+
+
+def run(tmp_path, monkeypatch, program):
+    monkeypatch.setattr("interleave.sync_cli.SyncBackend", AnalyticalBackend)
+    output = tmp_path/program
+    code = main(["--target", "synthetic", "--remote-dir", "/synthetic", "run", str(campaign(tmp_path, program)), "--output", str(output)])
+    return code, output
+
+
+def test_cli_bound_clean_and_counterexample_and_replay(tmp_path, monkeypatch):
+    code, good = run(tmp_path, monkeypatch, "good")
+    assert code == 0 and audit(good/"report.json")["bounded_frontier_exhausted"]
+    code, bad = run(tmp_path, monkeypatch, "bad")
+    assert code == 1 and audit(bad/"report.json")["verified"]
+    assert json.loads((bad/"report.json").read_text())["reduction"]["after"]["constraints"] == 0
+    output = tmp_path/"replay"
+    assert main(["--target", "synthetic", "--remote-dir", "/synthetic", "replay", str(bad/"witness.json"), "--runs", "3", "--output", str(output)]) == 0
+    assert json.loads((output/"replay.json").read_text())["reproduction_rate"] == "3/3"
+
+
+def test_failed_output_reuse_preserves_journal(tmp_path, monkeypatch):
+    _, output = run(tmp_path, monkeypatch, "good")
+    before = (output/"trials.jsonl").read_bytes()
+    assert main(["--target", "synthetic", "--remote-dir", "/synthetic", "run", str(tmp_path/"good.json"), "--output", str(output)]) == 2
+    assert (output/"trials.jsonl").read_bytes() == before
+
+
+def test_audit_rejects_journal_corruption_and_false_clean_claim(tmp_path, monkeypatch):
+    _, output = run(tmp_path, monkeypatch, "bad")
+    report = json.loads((output/"report.json").read_text())
+    report["status"] = "clean_within_bounds"
+    (output/"report.json").write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="unexplored frontier"):
+        audit(output/"report.json")
+    (output/"trials.jsonl").write_text("{}\n")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        audit(output/"report.json")
+
+
+def test_audit_reconstructs_choices_even_when_journal_hash_is_replaced(tmp_path, monkeypatch):
+    _, output = run(tmp_path, monkeypatch, "good")
+    row = json.loads((output/"trials.jsonl").read_text())
+    row["trial"]["decisions"][0]["choices"] = []
+    raw = json.dumps(row) + "\n"
+    (output/"trials.jsonl").write_text(raw)
+    report = json.loads((output/"report.json").read_text())
+    report["trial_journal"]["sha256"] = hashlib.sha256(raw.encode()).hexdigest()
+    (output/"report.json").write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="choices"):
+        audit(output/"report.json")

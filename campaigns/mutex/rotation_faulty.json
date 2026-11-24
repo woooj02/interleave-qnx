@@ -1,0 +1,6 @@
+{
+  "schema_version": 2,
+  "application": {"program": "rotation-before", "workers": 1, "arguments": ["rotation", "{trial_dir}"]},
+  "variant": "faulty",
+  "bounds": {"max_preemptions": 0, "max_grants": 1000, "max_trials": 50, "max_seconds": 300, "trial_timeout": 30}
+}

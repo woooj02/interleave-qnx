@@ -144,9 +144,9 @@ def run_trial(backend, campaign: Campaign, bound: int, constraints: dict[int, in
     return backend.run(campaign, bound, constraints, restart_at=restart_at)
 
 
-def evaluate(trial: dict) -> list[dict]:
+def evaluate(trial: dict, validator=None) -> list[dict]:
     try:
-        return violations(trial)
+        return (validator or violations)(trial)
     except ValueError as error:
         trial["execution_status"] = trial.get("status", "unknown")
         trial["status"] = "oracle_error"
@@ -158,12 +158,12 @@ def checker_fingerprint() -> str:
     return hashlib.sha256(Path(__file__).with_name("contracts.py").read_bytes()).hexdigest()
 
 
-def make_witness(result: dict) -> dict:
+def make_witness(result: dict, *, checker_sha256=None) -> dict:
     failure, reduction = result["failure"], result["reduction"]
     witness = {"schema_version": 1, "campaign": reduction["campaign"], "bound": failure["bound"],
                "constraints": reduction["constraints"], "failure_rule": reduction["failure_rule"],
                "platform": result["platform"], "completion_policy": result["completion_policy"],
-               "runner_sha256": failure["trial"]["runner_sha256"], "checker_sha256": checker_fingerprint()}
+               "runner_sha256": failure["trial"]["runner_sha256"], "checker_sha256": checker_sha256 or checker_fingerprint()}
     if reduction.get("restart_at") is not None:
         witness["restart_at"] = reduction["restart_at"]
     if "source_manifest" in result:
@@ -171,7 +171,8 @@ def make_witness(result: dict) -> dict:
     return witness
 
 
-def explore(campaign: Campaign, backend, record_trial=None) -> dict:
+def explore(campaign: Campaign, backend, record_trial=None, *, oracle=None, checker_sha256=None) -> dict:
+    judge = oracle or evaluate
     started = time.monotonic()
     placements = tuple(backend.fault_choices(campaign)) if hasattr(backend, "fault_choices") else (None,)
     report = {"schema_version": 1, "platform": backend.platform, "scenario": campaign.scenario,
@@ -179,7 +180,7 @@ def explore(campaign: Campaign, backend, record_trial=None) -> dict:
               "bounds": campaign.__dict__, "levels": [], "failure": None,
               "completion_policy": backend.completion_policy,
               "fault_search": bool(getattr(backend, "supports_fault_search", False)),
-              "fault_placement_domain": list(placements), "checker_sha256": checker_fingerprint()}
+              "fault_placement_domain": list(placements), "checker_sha256": checker_sha256 or checker_fingerprint()}
     for bound in range(campaign.max_preemptions + 1):
         level = {"preemption_bound": bound, "status": "running", "trials": 0,
                  "valid_orders": 0, "placements": []}
@@ -200,7 +201,7 @@ def explore(campaign: Campaign, backend, record_trial=None) -> dict:
                 for key in ("source_manifest", "target", "control_transport", "restart_kind", "consumer_execution"):
                     if key in trial:
                         report[key] = trial[key]
-                issues = evaluate(trial)
+                issues = judge(trial)
                 if record_trial:
                     record_trial({"phase": "search", "trial_number": report["total_trials"], "bound": bound,
                                   "restart_at": placement, "constraints": dict(enumerate(prefix)), "trial": trial})
@@ -234,7 +235,8 @@ def explore(campaign: Campaign, backend, record_trial=None) -> dict:
     return report
 
 
-def reduce_failure(campaign: Campaign, backend, failure: dict, record_trial=None) -> dict:
+def reduce_failure(campaign: Campaign, backend, failure: dict, record_trial=None, *, oracle=None) -> dict:
+    judge = oracle or evaluate
     original = {int(i): a for i, a in failure["constraints"].items()}
     current = dict(original)
     retained = failure["trial"]
@@ -253,7 +255,7 @@ def reduce_failure(campaign: Campaign, backend, failure: dict, record_trial=None
             candidate = {i: a for i, a in current.items() if i != index}
             trial = run_trial(backend, campaign, failure["bound"], candidate, restart_at)
             rechecked += 1
-            observed = evaluate(trial)
+            observed = judge(trial)
             accepted = trial["status"] == "complete" and wanted in {v["rule"] for v in observed}
             if record_trial:
                 record_trial({"phase": "reduce_constraint", "bound": failure["bound"], "restart_at": restart_at,
@@ -270,7 +272,7 @@ def reduce_failure(campaign: Campaign, backend, failure: dict, record_trial=None
         trial = run_trial(backend, no_restart, failure["bound"], current, 0)
         rechecked += 1
         fault_rechecked += 1
-        observed = evaluate(trial)
+        observed = judge(trial)
         accepted = trial["status"] == "complete" and wanted in {v["rule"] for v in observed}
         if record_trial:
             record_trial({"phase": "reduce_fault", "bound": failure["bound"], "restart_at": 0,
@@ -290,7 +292,8 @@ def reduce_failure(campaign: Campaign, backend, failure: dict, record_trial=None
             "budget_limited" if budget_exhausted else "one_constraint_at_a_time"}
 
 
-def replay_witness(witness: dict, backend, runs: int = 20, record_attempt=None) -> dict:
+def replay_witness(witness: dict, backend, runs: int = 20, record_attempt=None, *, oracle=None,
+                   campaign_type=Campaign, checker_sha256=None) -> dict:
     """Measure the same predicate across fresh executions of one witness."""
     if type(runs) is not int or not 1 <= runs <= 10000:
         raise ValueError("Replay runs must be an integer between 1 and 10000")
@@ -299,9 +302,10 @@ def replay_witness(witness: dict, backend, runs: int = 20, record_attempt=None) 
         raise ValueError("Unsupported witness schema or platform")
     if witness.get("completion_policy") != backend.completion_policy:
         raise ValueError("Witness completion policy differs from this adapter; regenerate the witness")
-    if witness.get("checker_sha256", checker_fingerprint()) != checker_fingerprint():
+    expected_checker = checker_sha256 or checker_fingerprint()
+    if witness.get("checker_sha256", expected_checker) != expected_checker:
         raise ValueError("Witness contract checker differs from this version")
-    campaign = Campaign(**witness["campaign"])
+    campaign = campaign_type(**witness["campaign"])
     if witness.get("runner_sha256") != backend.fingerprint(campaign):
         raise ValueError("Witness runner fingerprint differs from this build")
     encoded = witness["constraints"]
@@ -333,7 +337,7 @@ def replay_witness(witness: dict, backend, runs: int = 20, record_attempt=None) 
             raise ValueError("Replay adapter identity changed")
         if "source_manifest" in witness and trial.get("source_manifest") != witness["source_manifest"]:
             raise ValueError("Witness source manifest differs from this build")
-        observed = evaluate(trial)
+        observed = (oracle or evaluate)(trial)
         reproduced = trial["status"] == "complete" and wanted in {v["rule"] for v in observed}
         result["attempted_runs"] += 1
         result["completed_runs"] += trial["status"] == "complete"
