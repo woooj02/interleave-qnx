@@ -46,7 +46,26 @@ interleave_add_application(interleave-process-before
 can still fail; a `faulty` baseline can be clean. Build the repaired counterpart
 as `interleave-process-after` with `VARIANT fixed`. That also defines
 `INTERLEAVE_REPAIRED=1` for the application's source. Both executable names
-currently form the host backend's discovery convention.
+form the default backend discovery convention. To retain an application's own
+executable names, select the pair explicitly, faulty first and fixed second:
+
+```sh
+interleave --build-dir /path/to/client-build \
+  --runners registry-check-before registry-check-after \
+  run campaigns/registry_faulty.yaml --output runs/client-faulty
+interleave --build-dir /path/to/client-build \
+  --runners registry-check-before registry-check-after \
+  replay runs/client-faulty/witness.json
+```
+
+The same pair applies to process `benchmark` and `compare-schedulers` commands.
+For QNX, add the configured `--target` and versioned `--remote-dir`; the selected
+basenames are resolved inside that directory. Application metadata still must
+match the requested comparison role, QNX identity, profile and witness
+fingerprint. Names do not bypass those checks. Each pair must contain distinct
+basenames, with no paths or shell syntax. Static report commands, the threaded
+backend and the bundled `deploy` command reject this option. Deploy a separate
+application through its own workflow, or use the example validator below.
 
 The package generates an entry point that calls the application's one function:
 
@@ -92,6 +111,9 @@ From the Interleave checkout, reproduce the full separate-project check:
 python tools/validate_harness.py --output runs/harness-host
 python tools/validate_harness.py --build-dir build-qnx \
   --target your-qnx-alias --output runs/harness-native
+# Exercise a client with its own CMake target and executable names:
+python tools/validate_harness.py --binary-prefix registry-check \
+  --output runs/harness-named-client
 ```
 
 Each command requires a new output directory and preserves its copied client,
@@ -100,6 +122,9 @@ relocated SDK, compiler commands, build log, search/reduction journals, witnesse
 deploys only this example and its licenses to a versioned private target path,
 then checks both binaries' QNX identity and hashes before running. SSH uses the
 same configured alias and optional `INTERLEAVE_SSH_CONFIG` as other commands.
+The example's `INTERLEAVE_CLIENT_BINARY_PREFIX` CMake cache variable chooses its
+executable prefix. The validator records the selected names and verifies both
+deployed hashes before running the same discovery/replay/repair workflow.
 
 Observed Linux and QNX runs both find the known registry race first at k=1,
 trial 5, replay it 20/20 and complete 22 repaired trials through k=2. These are

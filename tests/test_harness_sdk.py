@@ -12,6 +12,7 @@ from interleave.engine import Campaign
 from interleave.process_backend import ProcessBackend
 
 ROOT = Path(__file__).resolve().parents[1]
+RUNNERS = ("registry-check-before", "registry-check-after")
 
 
 def execute(command, **options):
@@ -31,7 +32,8 @@ def standalone(tmp_path_factory):
     shutil.copytree(ROOT / "examples/registry-client", client, ignore=shutil.ignore_patterns("upstream", "build*", "__pycache__"))
     shutil.copytree(ROOT / ".cache/score", client / "upstream")
     build = root / "client build"
-    execute(["cmake", "-S", str(client), "-B", str(build), "-DCMAKE_PREFIX_PATH=" + str(prefix)])
+    execute(["cmake", "-S", str(client), "-B", str(build), "-DCMAKE_PREFIX_PATH=" + str(prefix),
+             "-DINTERLEAVE_CLIENT_BINARY_PREFIX=registry-check"])
     execute(["cmake", "--build", str(build), "--parallel", "2"])
     return client, build, prefix
 
@@ -39,7 +41,14 @@ def standalone(tmp_path_factory):
 def test_installed_coordinator_supports_a_separately_built_component_and_ci(standalone, tmp_path, capsys):
     client, build, prefix = standalone
     output = tmp_path / "records"
-    common = ["--build-dir", str(build)]
+    assert not (build / "interleave-process-before").exists()
+    assert all((build / name).is_file() for name in RUNNERS)
+    # Reproduce the former adoption barrier without falling back to an unrelated
+    # checkout binary. Explicit selection must preserve all evidence checks.
+    assert main(["--build-dir", str(build), "run", str(ROOT / "campaigns/registry_faulty.yaml"),
+                 "--output", str(tmp_path / "without-selection")]) == 2
+    assert "Process runner missing" in capsys.readouterr().err
+    common = ["--build-dir", str(build), "--runners", *RUNNERS]
     assert main(common + ["run", str(ROOT / "campaigns/registry_faulty.yaml"), "--output", str(output / "faulty")]) == 1
     capsys.readouterr()
     assert main(common + ["replay", str(output / "faulty/witness.json"), "--runs", "20"]) == 0
@@ -64,9 +73,17 @@ def test_installed_coordinator_supports_a_separately_built_component_and_ci(stan
 
 def test_client_cannot_silently_run_an_undeclared_profile(standalone):
     _, build, _ = standalone
-    with ProcessBackend(build) as backend:
+    with ProcessBackend(build, runners=RUNNERS) as backend:
         with pytest.raises(ValueError, match="contract profile"):
             backend.run(Campaign("gateway", "faulty"), 0, {})
+        assert not backend.sessions
+
+
+def test_named_client_still_requires_the_requested_comparison_role(standalone):
+    _, build, _ = standalone
+    with ProcessBackend(build, runners=tuple(reversed(RUNNERS))) as backend:
+        with pytest.raises(ValueError, match="identity"):
+            backend.run(Campaign("registry", "faulty"), 0, {})
         assert not backend.sessions
 
 

@@ -24,6 +24,9 @@ def validate(args):
     sdk = output / "installed-sdk"
     client = output / "client"
     build = output / "client-build"
+    names = tuple(f"{args.binary_prefix}-{side}" for side in ("before", "after"))
+    with ProcessBackend(build, runners=names):
+        pass  # Validate both executable basenames before compiling or deploying.
     log = output / "build.log"
     def execute(command, *, qnx=False):
         if qnx and not os.environ.get("QNX_HOST"):
@@ -41,7 +44,8 @@ def validate(args):
                     ignore=shutil.ignore_patterns("upstream", "build*", "__pycache__"))
     shutil.copytree(ROOT / ".cache/score", client / "upstream")
     configuration = ["cmake", "-S", str(client), "-B", str(build), "-DCMAKE_PREFIX_PATH=" + str(sdk),
-                     "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
+                     "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                     "-DINTERLEAVE_CLIENT_BINARY_PREFIX=" + args.binary_prefix]
     if args.target:
         configuration += ["-DCMAKE_TOOLCHAIN_FILE=" + str(sdk / "share/interleave-harness/qnx-x86_64.cmake")]
     execute(configuration, qnx=bool(args.target))
@@ -50,14 +54,14 @@ def validate(args):
     if not compilation or any(not Path(item["file"]).resolve().is_relative_to(output) for item in compilation):
         raise ValueError("Client compilation unexpectedly depends on checkout source files")
     binaries = {name: hashlib.sha256((build / name).read_bytes()).hexdigest()
-                for name in ("interleave-process-before", "interleave-process-after")}
+                for name in names}
     remote = None
     if args.target:
         # This validator deploys this licensed example, not an arbitrary app.
         # Constructing the backend validates the host alias and remote path.
         release = hashlib.sha256(json.dumps(binaries, sort_keys=True).encode()).hexdigest()[:16]
         remote = args.remote_dir.rstrip("/") + "/release-" + release
-        with ProcessBackend(build, target=args.target, remote_dir=remote):
+        with ProcessBackend(build, target=args.target, remote_dir=remote, runners=names):
             pass
         ssh = ssh_command(args.target)
         subprocess.run(ssh + ["mkdir -p " + shlex.quote(remote)], check=True, capture_output=True, timeout=30)
@@ -70,11 +74,11 @@ def validate(args):
                 command += " && chmod 500 " + shlex.quote(remote + "/" + name)
             with file.open("rb") as stream:
                 subprocess.run(ssh + [command], stdin=stream, capture_output=True, check=True, timeout=60)
-    with ProcessBackend(build, target=args.target, remote_dir=remote) as backend:
-        for variant, name in (("faulty", "interleave-process-before"), ("fixed", "interleave-process-after")):
+    with ProcessBackend(build, target=args.target, remote_dir=remote, runners=names) as backend:
+        for variant, name in zip(("faulty", "fixed"), names):
             if backend.fingerprint(Campaign("registry", variant)) != binaries[name]:
                 raise ValueError("Client runner differs from its freshly built binary")
-    common = ["--build-dir", str(build)]
+    common = ["--build-dir", str(build), "--runners", *names]
     if args.target:
         common += ["--target", args.target, "--remote-dir", remote]
     expected = [
@@ -102,7 +106,7 @@ def validate(args):
               "platform": faulty["platform"], "target": faulty["target"], "checks": checks,
               "relocated_sdk": True, "compiled_checkout_sources": False,
               "scope": "Project-authored client using the existing registry profile; not external user adoption or full LoLa",
-              "runner_sha256": binaries, "sdk_manifest_sha256": hashlib.sha256(
+              "runner_names": list(names), "runner_sha256": binaries, "sdk_manifest_sha256": hashlib.sha256(
                   (sdk / "share/interleave-harness/harness-manifest.json").read_bytes()).hexdigest(),
               "faulty_first_failure_bound": faulty["failure"]["bound"],
               "faulty_first_failure_trial": faulty["failure"]["trial_number"],
@@ -121,6 +125,7 @@ def main():
     parser.add_argument("--remote-dir", default="/tmp/interleave-harness-client")
     parser.add_argument("--sdk-root", type=Path)
     parser.add_argument("--jobs", type=int, choices=range(1, 17), default=1)
+    parser.add_argument("--binary-prefix", default="interleave-process", help="Build and select these named standalone executables")
     args = parser.parse_args()
     result = validate(args)
     print(json.dumps({key: value for key, value in result.items() if key != "artifacts_sha256"}, indent=2))

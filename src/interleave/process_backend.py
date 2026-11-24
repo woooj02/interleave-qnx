@@ -89,13 +89,22 @@ class ProcessBackend:
     completion_policy = "continue_enabled_else_lowest_v1"
     supports_fault_search = True
 
-    def __init__(self, build_dir: Path, *, target: str | None = None, remote_dir: str | None = None):
+    def __init__(self, build_dir: Path, *, target: str | None = None, remote_dir: str | None = None,
+                 runners: tuple[str, str] | None = None):
         self.build_dir = Path(build_dir)
         self.target = target
         self.remote_dir = remote_dir
         self.platform = "qnx" if target else "posix-process"
         self.sessions: dict[str, Service] = {}
         self.metadata: dict[str, dict] = {}
+        if runners is not None and (
+            not isinstance(runners, (tuple, list)) or len(runners) != 2
+            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name)
+                   for name in runners)
+            or runners[0] == runners[1]
+        ):
+            raise ValueError("Runner selection requires two distinct executable basenames: faulty then fixed")
+        self.runner_names = tuple(runners) if runners is not None else None
         if target:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", target):
                 raise ValueError("Use a configured SSH host alias, without shell syntax")
@@ -118,6 +127,8 @@ class ProcessBackend:
     def binary(self, campaign: Campaign) -> Path:
         if campaign.scenario == "coid" and not self.target:
             raise ValueError("The coid profile requires actual QNX kernel execution")
+        if self.runner_names:
+            return self.build_dir / self.runner_names[campaign.variant == "fixed"]
         suffix = "before" if campaign.variant == "faulty" else "after"
         component = "coid" if campaign.scenario == "coid" else "process"
         return self.build_dir / f"interleave-{component}-{suffix}"

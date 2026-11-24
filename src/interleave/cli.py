@@ -28,6 +28,8 @@ def main(argv=None) -> int:
     parser.add_argument("--backend", choices=["threaded", "process", "qnx-ssh"])
     parser.add_argument("--target", help="Host alias in your local SSH configuration")
     parser.add_argument("--remote-dir", help="Absolute target directory containing the runner binaries")
+    parser.add_argument("--runners", nargs=2, metavar=("FAULTY", "FIXED"),
+                        help="Executable basenames for process run/replay/benchmark/compare-schedulers")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="Search compiled scenario checkpoint orders")
     run.add_argument("campaign", type=Path)
@@ -66,6 +68,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     backend = None
     try:
+        if args.runners and args.command not in {"run", "replay", "benchmark", "compare-schedulers"}:
+            raise ValueError("--runners applies only to process execution commands; use the application's own deployment workflow")
         if args.command == "doctor":
             result = doctor()
             print(json.dumps(result, indent=2))
@@ -106,8 +110,10 @@ def main(argv=None) -> int:
             raise ValueError("The QNX backend requires --target and --remote-dir")
         if selected != "qnx-ssh" and (args.target or args.remote_dir):
             raise ValueError("SSH options require the qnx-ssh backend")
+        if selected == "threaded" and args.runners:
+            raise ValueError("--runners requires the process or qnx-ssh backend")
         backend = (LocalBackend(args.build_dir) if selected == "threaded" else
-                   ProcessBackend(args.build_dir, target=args.target, remote_dir=args.remote_dir))
+                   ProcessBackend(args.build_dir, target=args.target, remote_dir=args.remote_dir, runners=args.runners))
         if args.command == "benchmark":
             result = benchmark(backend, args.scenario, args.runs, args.warmup, args.output)
             print(json.dumps({key: value for key, value in result.items() if key != "trials"}))
