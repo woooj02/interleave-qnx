@@ -57,7 +57,21 @@
     "runs/disk-isolation-write-1/validation.json": "4e1bff05dc83dfc91c80e3b203cf7ad79bbd1ad559574b01ff50123ec29bbfda",
     "runs/disk-isolation-read-1/validation.json": "6f73bc0234817bb769a3a787def9a708e9b12362dccdc600c9d7d0e7676a62ac",
     "runs/disk-isolation-write-1/disk-check.json": "9c7647d776cf672ae0ef5d4db68f9d629df6bf5bf488b5d6813dbebb87be931d",
-    "runs/disk-isolation-read-1/disk-check.json": "9c7647d776cf672ae0ef5d4db68f9d629df6bf5bf488b5d6813dbebb87be931d"
+    "runs/disk-isolation-read-1/disk-check.json": "9c7647d776cf672ae0ef5d4db68f9d629df6bf5bf488b5d6813dbebb87be931d",
+    "runs/disposable-baseline-native-1/validation.json": "8ecc135802d872b1fa0876cac9d88092727ddaf25821a7ad3ea9bccd3f674d6c",
+    "runs/disposable-baseline-native-1/acceptance/acceptance.json": "c6c06d3a5cab22269cd1749830d877eb2e7281b522e4a0fe398e90c913d64747",
+    "runs/disposable-coid-native-1/validation.json": "100a835523f3f1f961f7485c47e2e5bf374e2c0565952d2acb66cb9749119a33",
+    "runs/disposable-coid-native-1/isolation.json": "ba3b6dfdfed2474c3c281e8a498812439c66f848322efe5b5eb5b260ac46216b",
+    "runs/disposable-coid-native-1/parent-loss.json": "60fcaa113ec506a8641ebde298cb3d883ba931cb17708153519f0d364dddbe93",
+    "runs/disposable-baseline-native-1/acceptance/gateway-faulty/report.json": "6ff2f0aa171f24219c9db2a56113c2425a37108d578a1d6a358df3c9f44514f0",
+    "runs/disposable-baseline-native-1/acceptance/gateway-fixed/report.json": "c42fd677583bdb5278aff5ca1cf8e3704ce4243665b9eb49a9e85a66823241cc",
+    "runs/disposable-baseline-native-1/acceptance/gateway-faulty/replay.json": "9cf9e8ed6bfa4f64dd2e4fca73c73a2292551e1debd46f384e6cdc318b9743dd",
+    "runs/disposable-baseline-native-1/acceptance/registry-faulty/report.json": "b95f6e0b60d54c18c3f8978c9a330e914925454fda72c5dcf12615a4215b1cc0",
+    "runs/disposable-baseline-native-1/acceptance/registry-fixed/report.json": "a1d9300da0898bb98a67cb828963fd87ea540f79c75a7d058409d2f08106ff15",
+    "runs/disposable-baseline-native-1/acceptance/registry-faulty/replay.json": "052bcb40b60aac45718a40eb0d17ed274a5247e616111f282646eb2ce321f40d",
+    "runs/disposable-coid-native-1/faulty/report.json": "52cf0a3946ad378ab2a5e076f721d34dbb4316564d21598ec06458bba18e9757",
+    "runs/disposable-coid-native-1/fixed/report.json": "a6140322e6465fc4a529b2860827cd83dc216cdcebe7b63be565fc888605c5aa",
+    "runs/disposable-coid-native-1/faulty/replay.json": "4484c0b8f38531468046d79cec5edf970c219a538f26680c5220c51640e7f775"
   },
   "host_ci": {
     "url": "https://github.com/woooj02/interleave-qnx/actions/runs/45413829276",
@@ -68,10 +82,47 @@
   "limits": [
     "The base disk is retained from earlier tests, not a freshly reinstalled OS. Changes are discarded relative to that base.",
     "Isolation is per VM boot, not per scenario trial.",
-    "Host CI and native disk isolation are separate evidence; this receipt does not rerun scenario acceptance or establish a new adapter capability."
+    "Host CI, native disk isolation and the separate scenario regression have distinct scopes. This receipt does not establish a reusable synchronization adapter."
   ],
   "references": {
     "qemu_snapshot_mode": "https://www.qemu.org/docs/master/system/images.html",
     "qemu_vmdk_update_code": "https://github.com/qemu/qemu/blob/v8.2.2/block/vmdk.c"
+  },
+  "scenario_regression": {
+    "controller_commit": "8648ee23e1e2bc80800d9ef053705b0684b3dc7c",
+    "native_execution": true,
+    "native_binaries_rebuilt": false,
+    "declared_native_input_hashes_matching": 22,
+    "all_required_acceptance_gates": true,
+    "native_connection_controls": true,
+    "cases": [
+      {
+        "scenario": "gateway",
+        "normal_order_gate": "passed",
+        "first_failure_bound": 1,
+        "first_failure_trial": 8,
+        "fixed_trials": 45,
+        "fixed_max_preemptions": 2,
+        "replay_observed": "20/20"
+      },
+      {
+        "scenario": "registry",
+        "normal_order_gate": "passed",
+        "first_failure_bound": 1,
+        "first_failure_trial": 5,
+        "fixed_trials": 22,
+        "fixed_max_preemptions": 2,
+        "replay_observed": "20/20"
+      },
+      {
+        "scenario": "coid",
+        "normal_order_gate": "passed",
+        "first_failure_bound": 1,
+        "first_failure_trial": 4,
+        "fixed_trials": 14,
+        "fixed_max_preemptions": 2,
+        "replay_observed": "20/20"
+      }
+    ]
   }
 }
