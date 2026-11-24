@@ -220,8 +220,16 @@ optional dynamic interception, and optional AI explanation are later additions.
 Status describes retained evidence, not exhaustive verification. Raw runs,
 client builds and kernel captures remain under ignored `runs/`.
 
-The [current native validation receipt](coid-validation.json) records 208 passing
-host tests in private GitHub CI and fresh actual QNX 8.0.0 execution. All eight
+The [application runner-selection receipt](runner-validation.json) records 230
+passing host tests in private CI, including a freshly built consumer with its
+own CMake target/executable names. New QNX executions of byte-identical retained
+SDK-client binaries pass discovery, 20/20 replay, 22 repaired trials through k=2,
+audits and comparison under explicitly selected names. Wrong-role and
+undeclared-profile target checks still reject execution. This pass changes no
+native C++ source and makes no claim of a fresh native SDK-client compile.
+
+The [previous full native receipt](coid-validation.json) retains 208 passing
+host tests at its original code pin and actual QNX 8.0.0 execution. All eight
 required native acceptance checks pass in
 `runs/coid-v1-native-baseline/acceptance/`; both failures replay 20/20 and both
 repairs are bounded clean through k=2. The bundle audit also passes. These runs
@@ -231,10 +239,12 @@ whole requests. Host durations include those pauses and are not production timin
 The optional QNX connection-recovery profile is an extension, not a new baseline
 requirement. In `runs/coid-v1-native-4/`, both k=0 fault placements pass; the first
 failure is at k=1, trial 4, and replays 20/20. The repair completes 14 trials
-through k=2. Independent kernel-table/endpoint checks, no-restart control,
+through k=2. At that receipt's source pin, independent kernel-table/endpoint checks, no-restart control,
 invalid-manifest recovery and coordinator-loss cleanup pass. Reduction removes
 constraints from 4 to 1; all four grants and one restart remain. The earlier
 failed cleanup probe and interrupted batches are preserved rather than relabeled.
+The full required native suite and optional connection profile were not rerun
+for the later Python runner-name selection change.
 
 The [historical scheduler/native receipt](scheduler-validation.json) retains its
 190-test source pin, matched Linux/QNX experiments, native isolation checks, and
@@ -248,7 +258,9 @@ Earlier `runs/harness-sdk-host-v1/` and `runs/harness-sdk-qnx-v1/` retain its bu
 compiler commands, provenance and audited outcomes. This is a project-authored
 client for an existing profile, not external user adoption or full LoLa. The
 historical QNX SDK client repeats acceptance in `runs/scheduler-v1-sdk-qnx/` at
-the source pin in its receipt; it was not rerun in the current pass.
+the source pin in its receipt. Its unchanged binary hashes are checked before
+the new selected-name executions in `runs/sdk-names-native-1/`; earlier raw
+builds and outcomes remain intact.
 
 The historical scheduler comparison retains all four cases, 24 repetitions, seed 0 and a
 64-trial ceiling per method on both platforms. Random first-hit medians are
@@ -270,7 +282,7 @@ the consistency audit and retains all 15 original artifacts. This presentation
 change does not add new QNX execution; native receipts retain their source pins.
 Submission materials and videos remain outside Git.
 
-Evidence as of commit [b60b6224a5ad4a8996ec264d4721842f48334cd4](https://github.com/woooj02/interleave-qnx/commit/b60b6224a5ad4a8996ec264d4721842f48334cd4),
+Evidence as of commit [e7cdf50dbcc1cc51b54a03ad91af62e11b96c536](https://github.com/woooj02/interleave-qnx/commit/e7cdf50dbcc1cc51b54a03ad91af62e11b96c536),
 23 November 2026. Update the hash and date whenever a status changes, using the
 code revision against which the relevant checks were rerun.
 
@@ -298,7 +310,7 @@ code revision against which the relevant checks were rerun.
 | REQ-030 | `tests/test_replay.py`; current native witnesses/replay journals; historical QNX SDK receipt | Both required QNX witnesses and the new optional connection case reproduce 20/20; the earlier separate client result retains its source pin. Audit checks predicates and counters. CLI replay flushes started/completed attempt records and exits 2 on interruption without declaring a rate. A host regression checks partial retention; the completed optional native replay retains 40 diagnostic events. |
 | REQ-031 | `src/interleave/evidence.py::_reduction`; `tests/test_evidence.py`; native reduction journals | Gateway constraints 13→1 with 13 grants/1 restart retained; registry constraints 6→2 with 6 grants. Audit verifies all 25 reduction candidates against reruns, including rejected candidates. |
 | REQ-032 | `tests/test_evidence.py`; current native audited comparisons; scheduler study | Both current native repair comparisons exit 0 after evidence audits. Scheduler comparison has separate measurement semantics and does not promote a sampled-no-violation result into a repair claim. |
-| REQ-033 | `tests/test_cli.py`; `tests/test_scheduler_study.py`; `tests/test_review.py`; current native and historical SDK/review receipts | Host suite: 208 passed in private CI. Current native run/replay/compare passes for all three profiles. Historical installed-client, review/wheel and eight study bundles retain their source pins; 11,871 cross-platform projections were checked in that earlier study. |
+| REQ-033 | `tests/test_cli.py`; `tests/test_runner_selection.py`; `tests/test_harness_sdk.py`; `tests/test_review.py`; source-pinned native/SDK/review receipts | Host suite: 230 passed in private CI. Explicitly named SDK binaries pass new native run/replay/compare, including variant/profile rejection. Earlier full native acceptance for all three profiles, installed-client builds, review/wheel and eight study bundles retain their source pins; 11,871 projections were checked in that earlier study. |
 | REQ-034 | `tools/capture_trace.py`; `tools/correlate_trace.py`; preserved `runs/harness-v1-native-trace/correlation.json` | Earlier F1-source 20-second kernel capture corroborates 20/20 process/restart/grant sequences. Historical cross-platform comparison checks declared logical projections. This pass adds actual target execution but no new kernel capture; decoder upper receive-ID bits remain unverified. |
 | REQ-035 | `src/interleave/operations.py::benchmark`; current `runs/coid-v1-native-baseline/acceptance/throughput/benchmark.json`; historical matched-study receipts | Current throttled registry timing: 20 trials after 3 warm-ups, p50 102.09 ms, p95 198.80 ms, no inconclusive/timeouts, QEMU/KVM 1 vCPU/2 GiB at 10% of one host core. Cooling waits can enter host durations. Earlier uncapped 2-vCPU results retain their pin; these configurations are not a speed comparison or production timing claim. |
 | REQ-036 | Native failure/replay/comparison HTML reports; local recorded native demonstration | Functioning native workflow demonstrated locally, including actual target CLI reruns. Recording stays outside Git; public submission acceptance remains pending. |

@@ -125,6 +125,11 @@ same configured alias and optional `INTERLEAVE_SSH_CONFIG` as other commands.
 The example's `INTERLEAVE_CLIENT_BINARY_PREFIX` CMake cache variable chooses its
 executable prefix. The validator records the selected names and verifies both
 deployed hashes before running the same discovery/replay/repair workflow.
+The [runner-selection receipt](runner-validation.json) records a fresh named
+consumer build in host CI and a separate actual QNX check using renamed,
+byte-identical binaries from the retained installed-SDK client. The latter is
+new target execution, without a fresh native compile. It also checks that
+swapping comparison roles or requesting an undeclared profile still fails.
 
 Observed Linux and QNX runs both find the known registry race first at k=1,
 trial 5, replay it 20/20 and complete 22 repaired trials through k=2. These are

@@ -214,6 +214,9 @@ adapter in a separate CMake project. The
 [standalone registry client](examples/registry-client) uses that interface
 without compiling coordinator source or changing the host engine. This example
 is authored here and does not establish external user adoption.
+Use `--runners FAULTY FIXED` to retain a separate application's executable names;
+the [selection receipt](docs/runner-validation.json) distinguishes a fresh host
+consumer build from new QNX executions of unchanged, retained SDK binaries.
 
 The older threaded fixture is available with `--backend threaded`. It begins
 after a modeled restart and does not satisfy process-restart requirements.

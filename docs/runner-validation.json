@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "verified_source_commit": "e7cdf50dbcc1cc51b54a03ad91af62e11b96c536",
+  "verified_utc": "2026-11-24T02:12:46.506733+00:00",
+  "change": "Explicit application runner pair selection for existing process/QNX contract profiles; no forced executable renaming",
+  "host_ci": {
+    "tests_passed": 230,
+    "conclusion": "success",
+    "url": "https://github.com/woooj02/interleave-qnx/actions/runs/45310078844",
+    "new_consumer_build": "Relocated installed SDK; separate project compiles CMake targets registry-check-before and registry-check-after and runs discovery/replay/repair",
+    "scope": "Linux host execution, including all existing host cases; not QNX cross-compilation"
+  },
+  "native_execution": {
+    "platform": "qnx",
+    "target": {
+      "architecture": "x86pc",
+      "compiler": "12.2.0",
+      "release": "8.0.0",
+      "system": "QNX"
+    },
+    "runner_names": [
+      "registry-check-before",
+      "registry-check-after"
+    ],
+    "runner_sha256": {
+      "registry-check-before": "fb4ea5d3e3c81ed01e9484bc9bf23f63c14f953dab07a29a7addc2f827b8b293",
+      "registry-check-after": "64c3a1ac80497264fcf45749a8175b9e6bc7e3cd72720ffc3aab88a51e9283fc"
+    },
+    "new_native_compilation": false,
+    "binary_origin": "Retained standalone QNX SDK client from runs/scheduler-v1-sdk-qnx; bytes unchanged, renamed only",
+    "source_sdk_manifest_sha256": "30a1427ffbec3d370c2b7e2e9a98416f1a23b9bde6ef1d7345c4f8a3f8eb3864",
+    "same_binary_hashes_as_retained_sdk_receipt": true,
+    "new_execution": "Current Python CLI/backend executes retained SDK client binaries on QNX under selected names; this is new target execution of old native bytes",
+    "first_failure_bound": 1,
+    "first_failure_trial": 5,
+    "search_necessity_gate": true,
+    "replay_rate": "20/20",
+    "replay_requested": 20,
+    "replay_attempted": 20,
+    "replay_completed": 20,
+    "replay_inconclusive": 0,
+    "fixed_trials": 22,
+    "fixed_complete_bounds": [
+      0,
+      1,
+      2
+    ],
+    "checks": {
+      "discovery": true,
+      "replay": true,
+      "repair": true,
+      "audit_faulty": true,
+      "audit_fixed": true,
+      "compare": true,
+      "wrong_role": true,
+      "wrong_profile": true
+    },
+    "checker_sha256": "52f8e64da29c4e6ed3f4be714429384876e914dd38ea08b091f5b691413e1023"
+  },
+  "resources": {
+    "vcpus": 1,
+    "vm_in_task_cpu_scope": true,
+    "cpu_max": [
+      10000,
+      100000
+    ],
+    "nice": 15,
+    "cpu_quota_percent_of_one_core": 10,
+    "cooling_pauses_between_whole_requests": 0,
+    "guest_stopped": true,
+    "timing_scope": "Host durations include deliberate cooling waits; target timings are reported separately. Cooling pauses happen outside whole trial requests.",
+    "local_focused_test_attempt": "Temperature guard interrupted; not counted as passing. Completed host verification uses private GitHub CI."
+  },
+  "artifacts_sha256": {
+    "runs/custom-runner-baseline/baseline.json": "00a39bfac44d5f7092a3b1ce2330064f4e2e539ab264dea27927ccac733eeddf",
+    "runs/sdk-names-native-1/comparison/comparison.json": "be0bf9b0e93f842641a537f53ab8d199ba023af02d0c9f66cf336061850abb80",
+    "runs/sdk-names-native-1/deployment.json": "35afc0eceb28fefc3f96b2bf0281b019e821a00d9a1c2eea3dc6508db6e8a960",
+    "runs/sdk-names-native-1/faulty/audit.json": "902f48d9c9aeb9569a58763afbc4b6cb598fa3d318c0cca7cb6de0e5280d0b17",
+    "runs/sdk-names-native-1/faulty/replay-attempts-0mnxsl5a.jsonl": "0182592f71bea6b2b5e86b3a47c499c123b8c49bbfc5830a0930a8522f0a4a77",
+    "runs/sdk-names-native-1/faulty/replay.json": "b2427ae072b0a5b37b0233a888a7652dc4a6fb8ba9d74a3635641d4566d2814a",
+    "runs/sdk-names-native-1/faulty/report.json": "2554444cf94fa14157177aeb1a974a2c27f0ef0370d49e5c0eceafc2952caa68",
+    "runs/sdk-names-native-1/faulty/trials.jsonl": "4941ad32a6af7e577696fd03a4fc3d78ea8db44e6f7f0769371f0f9d9db559ff",
+    "runs/sdk-names-native-1/faulty/witness.json": "32c58168c6b4615919a6dd5ad1d7431f3390f5839c1975726b90fa57af63dabd",
+    "runs/sdk-names-native-1/fixed/audit.json": "2cd7949a8d7ec654ac29cd967a0ac63c08df1cf5637fe755c693c8a5ea524ec6",
+    "runs/sdk-names-native-1/fixed/report.json": "3fec9f0af8c01fd47ded2b46f37e3d73151a5ff28d93d4f70e96763eaad0d72b",
+    "runs/sdk-names-native-1/fixed/trials.jsonl": "7c6c72ab6a755503313207ff6ec750c74a51667acb790cbbab34dfd5b0fdd898",
+    "runs/sdk-names-native-1/validation.json": "2a8536d2df2ecb0e894bbee8ad735fefac1aa2c4535655b39ff53cfe5fc94a3c",
+    "runs/sdk-names-native-1/wrong_profile-command.txt": "ec66341b56e846450a1e00fa99c04cc3f3bee5917dd66a4c060ab2a9bdc6aed0",
+    "runs/sdk-names-native-1/wrong_role-command.txt": "5d43da9091f8742d4b3cc7621781bdce2002e92f852ae71e8587006d74f837d2"
+  },
+  "limits": [
+    "This removes an integration naming constraint; it does not introduce an arbitrary contract/profile API or automatically instrument a program",
+    "The client remains project-authored around the existing known S-CORE registry case, not a second independent application or outside adoption",
+    "Current host CI builds newly named targets; the native execution reuses byte-identical retained SDK binaries rather than claiming a fresh native compile",
+    "The previous full required native suite and optional connection case retain their source pins in coid-validation.json; neither is rerun here",
+    "Names do not bypass variant, profile, source, platform or fingerprint checks; wrong-role and undeclared-profile target probes reject execution",
+    "No speedup, engineer time savings, new bug discovery or new kernel trace attestation is established"
+  ]
+}
