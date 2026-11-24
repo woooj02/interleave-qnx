@@ -60,8 +60,9 @@ remain green.
 | Search over restart placements and iterative preemption bounds | Both native faulty cases pass complete k=0 searches and first fail at k=1 |
 | Pinned upstream registry and repaired comparison | Unmodified registry files compiled with q++; native repairs clean through k=2 |
 | Witness reduction, repeated replay, source/checker fingerprints | Both native failures replay 20/20; reduced constraints are rechecked |
+| Optional QNX connection recovery | Documented stale death-notification case first fails at k=1, trial 4; replay 20/20; repair clean in 14 trials through k=2 ([receipt](docs/coid-validation.json)) |
 | Offline timelines, comparison reports, per-trial journals, throughput measurement | Generated from actual observations |
-| Native QNX MsgSend/MsgReceive/MsgReply transport, rcvid_t, control probes, cross-build targets | All four executables built and executed on QNX; lifecycle probes pass with 8-byte receive IDs |
+| Native QNX MsgSend/MsgReceive/MsgReply transport, rcvid_t, control probes, cross-build targets | All six current executables built and executed on QNX; lifecycle probes pass with 8-byte receive IDs |
 | Persistent SSH transport and versioned target deployment | Native acceptance passed over SSH with matching runner hashes |
 | Instrumented kernel capture | 20 native replays corroborated by process lifetimes, restart signal/order, and IPC grant order; decoder limitations below |
 | Offline evidence review | Six connected stages, scrubbed actor timeline, raw evidence downloads and hashes; rejects mismatched provenance and replay counts |
@@ -81,7 +82,7 @@ python3 -m venv .venv
 env -u PYTHONPATH python -m pip install -e . pytest
 python tools/fetch_dependencies.py
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel 2
+cmake --build build --parallel 1
 env -u PYTHONPATH PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q
 ```
 

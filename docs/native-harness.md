@@ -29,7 +29,7 @@ hash-pinned upstream source/license files and build it against the prefix:
 ```sh
 python3 fetch_upstream.py
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/host-harness-sdk
-cmake --build build --parallel 2
+cmake --build build --parallel 1
 ```
 
 That project's `CMakeLists.txt` uses:
@@ -79,7 +79,7 @@ cmake --install build-qnx --prefix /path/to/qnx-harness-sdk
 cmake -S . -B build-qnx \
   -DCMAKE_PREFIX_PATH=/path/to/qnx-harness-sdk \
   -DCMAKE_TOOLCHAIN_FILE=/path/to/qnx-harness-sdk/share/interleave-harness/qnx-x86_64.cmake
-cmake --build build-qnx --parallel 2
+cmake --build build-qnx --parallel 1
 ```
 
 The package rejects a different target OS or architecture. This is a versioned

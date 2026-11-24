@@ -73,15 +73,16 @@ only as a complete pair and checks their QNX identity and SHA-256 values.
 ```sh
 python tools/build_qnx.py --jobs 1
 python tools/qnx_vm.py start --cpus 1
-interleave --build-dir build-qnx --target your-qnx-alias \
+export INTERLEAVE_SSH_CONFIG="$PWD/.cache/qnx-native/ssh/config"
+interleave --build-dir build-qnx --target interleave-native \
   --remote-dir /tmp/interleave deploy
 # Use the versioned remote_dir returned by deploy for each following command.
-interleave --build-dir build-qnx --target your-qnx-alias \
+interleave --build-dir build-qnx --target interleave-native \
   --remote-dir /tmp/interleave/release-REPLACE run campaigns/coid_faulty.yaml \
   --output runs/coid-faulty
-interleave --build-dir build-qnx --target your-qnx-alias \
+interleave --build-dir build-qnx --target interleave-native \
   --remote-dir /tmp/interleave/release-REPLACE replay runs/coid-faulty/witness.json
-interleave --build-dir build-qnx --target your-qnx-alias \
+interleave --build-dir build-qnx --target interleave-native \
   --remote-dir /tmp/interleave/release-REPLACE run campaigns/coid_fixed.yaml \
   --output runs/coid-fixed
 interleave audit runs/coid-faulty/report.json
@@ -97,6 +98,14 @@ historical receipts retain their original source and checker fingerprints.
 The 600-second wall budget permits cooling pauses between whole trials on a
 resource-limited laptop. Both comparison roles retain the same 100-trial,
 12-grant and k=2 caps. A cooling pause does not grant another search decision.
+
+The [native validation receipt](coid-validation.json) pins the tested source and
+retained artifact hashes. On QNX 8.0.0, both zero-preemption fault placements
+passed; the first failure occurred at k=1 on trial 4, replayed 20/20, and the
+repair completed 14 trials through k=2. Reduction removed three ordering
+constraints (4 to 1), while all four executed grants and one restart remained.
+The no-restart, invalid-manifest recovery and coordinator-loss checks passed.
+These results describe this declared profile, not arbitrary application orders.
 
 ## Engineering map
 

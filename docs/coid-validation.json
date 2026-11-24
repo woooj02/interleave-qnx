@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "verified_source_commit": "b60b6224a5ad4a8996ec264d4721842f48334cd4",
+  "native_build_source_commit": "de987c943522dbe10e2c6e46d567a9897c8e8a39",
+  "native_build_inputs_matching_verified_source": 22,
+  "verified_utc": "2026-11-24T01:36:50.275373+00:00",
+  "host_ci": {
+    "source_commit": "b60b6224a5ad4a8996ec264d4721842f48334cd4",
+    "tests_passed": 208,
+    "conclusion": "success",
+    "url": "https://github.com/woooj02/interleave-qnx/actions/runs/45304767217",
+    "scope": "GitHub-hosted Linux execution; not QNX execution"
+  },
+  "target": {
+    "architecture": "x86pc",
+    "compiler": "12.2.0",
+    "release": "8.0.0",
+    "system": "QNX"
+  },
+  "toolchain": {
+    "qnx_sdp": "8.0",
+    "compiler": "q++",
+    "variant": "gcc_ntox86_64",
+    "language": "C++17"
+  },
+  "resources": {
+    "accelerator": "KVM",
+    "vcpus": 1,
+    "ram_mib": 2048,
+    "task_cpu_quota_percent_of_one_host_core": 10,
+    "nice": 15,
+    "build_jobs": 1,
+    "guest_cgroup_matches_test_scope": true,
+    "cooling_pauses_between_whole_requests": {
+      "coid": 5,
+      "required_baseline": 20
+    },
+    "guest_stopped_after_each_batch": true,
+    "timing_scope": "Host durations include deliberate cooling waits; target timings are reported separately. Cooling pauses happen outside whole trial requests.",
+    "temperature_limit": "A task quota and cooling policy do not bound the whole computer temperature. Global sensor spikes were retained locally, including while the guest was paused."
+  },
+  "coid": {
+    "origin": "Documented QNX application misuse, not a newly discovered kernel or upstream application defect",
+    "contract": "live-connection",
+    "fault_placement_domain": [
+      0,
+      1
+    ],
+    "complete_zero_preemption_trials": 2,
+    "first_failure_bound": 1,
+    "first_failure_trial": 4,
+    "search_necessity_gate": true,
+    "replay": {
+      "requested_runs": 20,
+      "attempted_runs": 20,
+      "completed_runs": 20,
+      "reproduced_runs": 20,
+      "nonreproducing_runs": 0,
+      "inconclusive_runs": 0,
+      "reproduction_rate": "20/20"
+    },
+    "replay_diagnostic_events": 40,
+    "reduction": {
+      "status": "reduced",
+      "before": {
+        "executed_grants": 4,
+        "constraints": 4,
+        "restarts": 1
+      },
+      "after": {
+        "executed_grants": 4,
+        "constraints": 1,
+        "restarts": 1
+      },
+      "candidates_rechecked": 6
+    },
+    "fixed_trials": 14,
+    "fixed_complete_bounds": [
+      0,
+      1,
+      2
+    ],
+    "native_checks": {
+      "parent_loss": true,
+      "discovery": true,
+      "replay": true,
+      "repair": true,
+      "audit_faulty": true,
+      "audit_fixed": true,
+      "compare": true,
+      "no_restart": true,
+      "isolation": true,
+      "audit_no_restart": true
+    },
+    "oracle": "Coordinator queries exact manager-owned kernel connection ID, peer PID, channel and dead flag; independently probes endpoint generation and liveness",
+    "checker_sha256": "52f8e64da29c4e6ed3f4be714429384876e914dd38ea08b091f5b691413e1023"
+  },
+  "required_baseline": {
+    "passed": true,
+    "checks": {
+      "control_probes": true,
+      "throughput": true,
+      "registry_faulty_replay": true,
+      "registry_faulty": true,
+      "registry_fixed": true,
+      "gateway_faulty_replay": true,
+      "gateway_faulty": true,
+      "gateway_fixed": true
+    },
+    "audit_passed": true,
+    "cases": {
+      "gateway": {
+        "first_failure_bound": 1,
+        "first_failure_trial": 8,
+        "complete_zero_preemption_trials": 5,
+        "replay_rate": "20/20",
+        "fixed_trials": 45,
+        "fixed_complete_through_bound": 2
+      },
+      "registry": {
+        "first_failure_bound": 1,
+        "first_failure_trial": 5,
+        "complete_zero_preemption_trials": 2,
+        "replay_rate": "20/20",
+        "fixed_trials": 22,
+        "fixed_complete_through_bound": 2
+      }
+    },
+    "installed_standalone_native_sdk_client": "Not rerun in this pass; earlier source-pinned results remain in scheduler-validation.json",
+    "scheduler_comparison": "Not rerun in this pass; earlier measurements remain in scheduler-validation.json"
+  },
+  "deployed_binaries_sha256": {
+    "interleave-process-before": "c54739edb25da042a22ca3b7ddc9fdab4dad663810a6e82f738a75564e0c8f99",
+    "interleave-process-after": "84c2714dc7606be6b147e69e8cf1a8da435166cff8dffeb5cb88ca2aa0d0ef2d",
+    "interleave-checkpoint-probe": "304e395a1dae5ef7deb4c2084bdcf02921a5a3f5d57dfe151e8de1cf5ad6b4bd",
+    "interleave-control-probe": "4e5e1e5826a7eb38916f9f4f96d9241e776623875ef6fe65c9b45866042d32f2",
+    "interleave-coid-before": "02deb2c420b2ecb196f70909f3719ec2bc865e0829653ee1366709d5cc11412a",
+    "interleave-coid-after": "263008393273aeca3dd94e99dc792947e1c352e4a07ce40a1138f4bac26ca5e9"
+  },
+  "retained_negative_evidence": {
+    "parent_loss_probe": {
+      "path": "runs/coid-parent-probe-1/parent-loss.json",
+      "sha256": "a1ece6aee56340411e82778e539d028996f7af3d1fbc4f04cfc6935a75fe066f",
+      "passed": false
+    },
+    "correction": "PID-based polling did not establish cleanup in the retained native test. A retained connection to the original coordinator channel now guards peer lifetime; the new parent-loss probe passes process exit and shared-memory unlink checks.",
+    "interrupted_batches": "Earlier thermal/time-budget interruptions and partial runs remain local and are not counted as completed replay campaigns."
+  },
+  "artifacts_sha256": {
+    "runs/coid-v1-native-4/comparison/comparison.json": "c825caaed40ef0971b4b5acf4da31c83c304a28dde40edc3b3f8db8578e2ed17",
+    "runs/coid-v1-native-4/deployment.json": "6a1c684e443ec48aaec6a539d911189bc3156543f8a983a5ccce1d655c69cc3e",
+    "runs/coid-v1-native-4/faulty/audit.json": "d808cbbd780c6b3fee7f79f1a4c7151125f0c317e3c97564898e714ca1c652cd",
+    "runs/coid-v1-native-4/faulty/replay-attempts-5vqzj3z_.jsonl": "4c225b2bba4462bb5ab2c6706d8d3a95f13535805730a3ba5a898754c06c2d89",
+    "runs/coid-v1-native-4/faulty/replay.json": "f5172d1986070462b6412965d94ab4fbfb6fa69b9c4b46fc9e5e14c6e6062f2c",
+    "runs/coid-v1-native-4/faulty/report.json": "d7fdb5b823c21a03416904eca9f88a722f99ef774345401f0126f4d40a7133e9",
+    "runs/coid-v1-native-4/faulty/trials.jsonl": "59428899e2faa2e17f8a0ba0407d64e4c692ef21d7b06a937cc93168eddd475c",
+    "runs/coid-v1-native-4/faulty/witness.json": "6f1a4b192a24d6ee39d519c3ac22815a9def7969bea85b3cb24e57569ad5c746",
+    "runs/coid-v1-native-4/fixed/audit.json": "037c2d2450c2707fa2090d6fd9bdefc9a6e711fef058a5b551881bca3ef61b81",
+    "runs/coid-v1-native-4/fixed/report.json": "fa063175239afb33c311aa7623148fe6b341de209361abddf2220ab405e92f18",
+    "runs/coid-v1-native-4/fixed/trials.jsonl": "631623605e29b914c08a0cfaff3599e7408bb433b55c8c970fb6965870fa9b3e",
+    "runs/coid-v1-native-4/isolation.json": "48155018095882b54072ef4a3dee8be9e668fd38568fcd2f9071c5b2a93f6887",
+    "runs/coid-v1-native-4/no-restart/audit.json": "b0cfa9070fbb30e5dd4c8aa6bd875ca4219a094c6bdb4d7328c32514838b9d72",
+    "runs/coid-v1-native-4/no-restart/report.json": "5976ba6f4c045a9e21d9cfa7e0878d6d0cc44963c4acf32abde5237de675fb7f",
+    "runs/coid-v1-native-4/parent-loss.json": "60fcaa113ec506a8641ebde298cb3d883ba931cb17708153519f0d364dddbe93",
+    "runs/coid-v1-native-4/validation.json": "6d33c30aa15ffe03d0f6d8cd6d37d10593bad9f598cd23a4b360704c3102cfc8",
+    "runs/coid-v1-native-baseline/acceptance/acceptance.json": "c6c06d3a5cab22269cd1749830d877eb2e7281b522e4a0fe398e90c913d64747",
+    "runs/coid-v1-native-baseline/acceptance/gateway-faulty/replay.json": "11d64244cb0f9247414ccc024af0d5bd9cc6f95329794876e938b4cbb0fea7d0",
+    "runs/coid-v1-native-baseline/acceptance/gateway-faulty/report.json": "63be5925e2ffe3925db0adbd024890650d31d98c36ad25769dad9fa98bbb6206",
+    "runs/coid-v1-native-baseline/acceptance/gateway-faulty/trials.jsonl": "4a01475d3ab0f502ad856e39ac0d633bb3e0c28ba74589b751c101ade1c7e666",
+    "runs/coid-v1-native-baseline/acceptance/gateway-faulty/witness.json": "41ed44ecacc1f560410b3007fadb5c2e52c9da94e0cbed9f7d9f368af7493b03",
+    "runs/coid-v1-native-baseline/acceptance/gateway-fixed/report.json": "f455354958a671aef5eef63efde13a17735b757fb9bf7a4c817f737281412546",
+    "runs/coid-v1-native-baseline/acceptance/gateway-fixed/trials.jsonl": "bec05f44be047f1afab443c68a125cde9d11cf7d41b2685d8eedcd31c1326a11",
+    "runs/coid-v1-native-baseline/acceptance/probes.json": "892851d664df39817194deb9c626d474b954320ea5174bbb67f280cf5599fcd8",
+    "runs/coid-v1-native-baseline/acceptance/registry-faulty/replay.json": "f66af91c61435c2a23319d32bab44c5c8d300161bd38f52e662a5d9900708084",
+    "runs/coid-v1-native-baseline/acceptance/registry-faulty/report.json": "218f379304701a00b5f636fcd0b6d1bafadb205238ec3005e60a12f4bf885d5c",
+    "runs/coid-v1-native-baseline/acceptance/registry-faulty/trials.jsonl": "f5e67bc990cf3939883b3bc565ffe9c99d97fd8eb2dbfdce25022f12f8a0bda4",
+    "runs/coid-v1-native-baseline/acceptance/registry-faulty/witness.json": "4159675600a68924822f6a38a7874f01e7643dceda97b5d643a77f8112e6bc22",
+    "runs/coid-v1-native-baseline/acceptance/registry-fixed/report.json": "e7a8239be220018db5f26a8eab79ed08eafaffbd44cd4cc57c042c237bb6f244",
+    "runs/coid-v1-native-baseline/acceptance/registry-fixed/trials.jsonl": "f9779c45582e0fbab809b1dd3690cd7446e71515ff61332754ee38210139bd36",
+    "runs/coid-v1-native-baseline/acceptance/throughput/benchmark.json": "82d16cd7386bb0e8267490b3305cfb55e02cb4788f19d0dee0dae336bb05b4fb",
+    "runs/coid-v1-native-baseline/audit.json": "419472ca421b8a4389ee806d7c484f8290299e47676d98953e4ee1a7e1d22251",
+    "runs/coid-v1-native-baseline/validation.json": "a99df9191c2fa80bf9e47b74e5b26d15ff495e07eaf17b362af3a7ab78d92d5f"
+  },
+  "limits": [
+    "Declared checkpoints and fault placements bound coverage; this is not exhaustive OS scheduling or production deadline verification",
+    "No new kernel trace was captured in this pass; prior trace corroboration retains its original source and low receive-ID bit limitation",
+    "No independent adoption, engineer time savings, certification, or new upstream bug discovery is established",
+    "The known S-CORE case remains a reduced registry harness with its declared adapters, not full LoLa",
+    "The 10% host CPU quota and cooling waits make these durations unsuitable for comparison with earlier uncapped two-vCPU timing",
+    "Stored audits check supplied records for consistency; hashes and self-generated receipts are not external execution attestation"
+  ]
+}

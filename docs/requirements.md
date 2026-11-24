@@ -220,23 +220,37 @@ optional dynamic interception, and optional AI explanation are later additions.
 Status describes retained evidence, not exhaustive verification. Raw runs,
 client builds and kernel captures remain under ignored `runs/`.
 
-The [current scheduler/native validation receipt](scheduler-validation.json)
-records 190 passing host tests, matched Linux/QNX experiments, and all eight
-actual QNX acceptance checks. It also records audited
-comparisons, native isolation checks, and separate installed-SDK client runs on
-Linux and QNX 8.0.0. Current full native evidence is under
-`runs/scheduler-v1-native-acceptance/`; both failures replay 20/20 and both repairs
-are bounded clean through k=2. The preserved earlier kernel capture under
+The [current native validation receipt](coid-validation.json) records 208 passing
+host tests in private GitHub CI and fresh actual QNX 8.0.0 execution. All eight
+required native acceptance checks pass in
+`runs/coid-v1-native-baseline/acceptance/`; both failures replay 20/20 and both
+repairs are bounded clean through k=2. The bundle audit also passes. These runs
+use one vCPU and a task quota of 10% of one host core, with cooling pauses between
+whole requests. Host durations include those pauses and are not production timing.
+
+The optional QNX connection-recovery profile is an extension, not a new baseline
+requirement. In `runs/coid-v1-native-4/`, both k=0 fault placements pass; the first
+failure is at k=1, trial 4, and replays 20/20. The repair completes 14 trials
+through k=2. Independent kernel-table/endpoint checks, no-restart control,
+invalid-manifest recovery and coordinator-loss cleanup pass. Reduction removes
+constraints from 4 to 1; all four grants and one restart remain. The earlier
+failed cleanup probe and interrupted batches are preserved rather than relabeled.
+
+The [historical scheduler/native receipt](scheduler-validation.json) retains its
+190-test source pin, matched Linux/QNX experiments, native isolation checks, and
+separate installed-SDK client runs. The preserved earlier kernel capture under
 `runs/harness-v1-native-trace/` corroborates 20/20 replay process lifetimes,
-restart order and IPC grants, with the decoder limitations stated below.
+restart order and IPC grants, with the decoder limitations stated below. No new
+kernel capture was made in the current pass.
 
 The installed SDK is relocated before a separate client is compiled and run.
 Earlier `runs/harness-sdk-host-v1/` and `runs/harness-sdk-qnx-v1/` retain its build logs,
 compiler commands, provenance and audited outcomes. This is a project-authored
 client for an existing profile, not external user adoption or full LoLa. The
-current QNX SDK client repeats acceptance in `runs/scheduler-v1-sdk-qnx/`.
+historical QNX SDK client repeats acceptance in `runs/scheduler-v1-sdk-qnx/` at
+the source pin in its receipt; it was not rerun in the current pass.
 
-The scheduler comparison retains all four cases, 24 repetitions, seed 0 and a
+The historical scheduler comparison retains all four cases, 24 repetitions, seed 0 and a
 64-trial ceiling per method on both platforms. Random first-hit medians are
 1/3 trials for gateway/registry, versus bounded 8/5; both find 24/24. Bounded
 search alone supplies the reported complete repair frontiers. All 11,871
@@ -246,17 +260,17 @@ The prior [consistency receipt](consistency-validation.json) retains its source 
 
 The [initial native receipt](native-validation.json) retains its original code
 pin. Original acceptance, clean-clone and kernel evidence remain unchanged.
-The extracted harness has new runner fingerprints; current evidence was
+The extracted harness has new runner fingerprints; its evidence was
 regenerated rather than relabeled. Earlier offline review checks covered 48
 viewport/stage combinations. The redesigned review was checked at 36 combinations
 across six widths, with both narrow layouts rechecked after improving metric
-readability. The [review receipt](review-validation.json) records keyboard,
-playback, exact-number and wheel-export checks. The current native export passes
+readability. The [historical review receipt](review-validation.json) records keyboard,
+playback, exact-number and wheel-export checks at its own source pin. That native export passes
 the consistency audit and retains all 15 original artifacts. This presentation
 change does not add new QNX execution; native receipts retain their source pins.
 Submission materials and videos remain outside Git.
 
-Evidence as of commit [a674cc9bccec8ec96e380aa80a13abc35d1f1a9c](https://github.com/woooj02/interleave-qnx/commit/a674cc9bccec8ec96e380aa80a13abc35d1f1a9c),
+Evidence as of commit [b60b6224a5ad4a8996ec264d4721842f48334cd4](https://github.com/woooj02/interleave-qnx/commit/b60b6224a5ad4a8996ec264d4721842f48334cd4),
 23 November 2026. Update the hash and date whenever a status changes, using the
 code revision against which the relevant checks were rerun.
 
@@ -268,29 +282,29 @@ code revision against which the relevant checks were rerun.
 | REQ-004 | `tests/test_oracle_validation.py`; `src/interleave/contracts.py`; native publisher observations | Contradictory boundary/session records and malformed oracle data become inconclusive oracle errors. Strict checker exercised again with actual publisher-owned QNX evidence. |
 | REQ-005 | `tests/test_engine.py::test_freshness_is_strict_and_payload_oracle_is_separate`; native fixed gateway report | Safety and fresh-data progress pass the repaired native campaign through k=2. |
 | REQ-010 | `tests/test_process_backend.py::test_process_search_gate_and_source_provenance`; native `trials.jsonl` | Native actor and fault decisions searched and retained with every attempt. |
-| REQ-011 | `native/process/protocol.hpp`; `native/process/control_probe.cpp`; `runs/scheduler-v1-native-acceptance/probes.json` | Actual QNX timeout, late-reply rejection, stale grant, channel abort, and coordinator-death probes pass on the current release. |
+| REQ-011 | `native/process/protocol.hpp`; `native/process/control_probe.cpp`; `runs/coid-v1-native-baseline/acceptance/probes.json` | Actual QNX timeout, late-reply rejection, stale grant, channel abort, and coordinator-death probes pass on the current release. |
 | REQ-012 | `tests/test_engine.py::test_registry_coverage_matches_independent_combinatorial_count`; native registry levels and per-decision `preemptions` | Native repaired registry completes 2, 6, and 14 orders at bounds 0, 1, and 2, agreeing with host enumeration. |
-| REQ-013 | `tests/test_process_backend.py`; current native `fault_decisions` and `isolation.json` | Both restart placements remain searched at every bound on QNX. Actual SIGKILL/replacement costs zero fault preemptions; no-restart control is clean. Optional sampling uses the same declared placement domain. |
+| REQ-013 | `tests/test_process_backend.py`; current native `fault_decisions`; retained scheduler isolation and new `coid` control | Both gateway restart placements remain searched at every bound on QNX. Actual SIGKILL/replacement costs zero fault preemptions. The historical gateway and current optional `coid` no-restart controls are clean. Optional sampling uses the same declared placement domain. |
 | REQ-014 | Native faulty `report.json` fields `levels`, `failure`, and `search_necessity_gate` | Gateway completes 5 k=0 orders then fails on trial 8 at k=1; registry completes 2 k=0 orders then fails on trial 5 at k=1. Both gates pass. |
 | REQ-015 | `src/interleave/evidence.py`; `tests/test_evidence.py`; `tests/test_scheduler_study.py`; current audits | Frontiers, costs, retained attempts and reductions are reconstructed. Scheduler studies also verify censored budget boundaries, seeded choices and denominators; sampled-no-violation is never relabeled bounded clean. Changed journals are rejected between reads. |
-| REQ-016 | `src/interleave/process_backend.py`; current native acceptance and scheduler study | Whole manifests execute locally on QNX over persistent SSH. Optional sampling sends one seed per trial and makes no per-grant network round trips. Default completion policy is unchanged. |
-| REQ-017 | `tests/test_process_backend.py`; `tests/test_scheduler_study.py`; `runs/scheduler-v1-native-acceptance/isolation.json` | All ten native isolation checks pass: depth/invalid-order aborts, rejected manifests and malformed sampling seeds recover on the same service, followed by completed trials and shared-memory cleanup. |
+| REQ-016 | `src/interleave/process_backend.py`; current native acceptance and historical scheduler study | Whole manifests execute locally on QNX over persistent SSH. Optional sampling sends one seed per trial and makes no per-grant network round trips. Default completion policy is unchanged. |
+| REQ-017 | `tests/test_process_backend.py`; `tests/test_scheduler_study.py`; retained `runs/scheduler-v1-native-acceptance/isolation.json`; new `runs/coid-v1-native-4/isolation.json` and `parent-loss.json` | Earlier ten-check native isolation evidence retains its source pin. Current optional `coid` tests verify recovery after depth/invalid-order abort and rejected manifest; coordinator loss retires the peer and unlinks its shared memory. |
 | REQ-018 | `tests/test_engine.py::test_completion_policy_has_stable_recorded_orders`; native decisions and witnesses | Native decisions and replay retain `continue_enabled_else_lowest_v1`, grant origins, and compatibility checks. |
 | REQ-020 | `native/process/default_application.cpp`; current native gateway failure report; preserved earlier kernel correlation | Readiness-before-cursor race is found again on actual QNX after gateway death/replacement, with surviving publisher/consumer and retained memory. Earlier kernel corroboration remains pinned to its original binary. |
 | REQ-021 | Native fixed gateway report and `gateway-comparison/comparison.json` | Repaired native gateway satisfies freshness and progress in 45 trials across bounds 0–2. |
 | REQ-022 | `benchmarks/score/manifest.json`; `tools/fetch_dependencies.py --check`; compiled registry harnesses | Unmodified pinned faulty/repaired files and licenses verified in both original and fresh clones, compiled for Linux and QNX. |
-| REQ-023 | `tools/build_qnx.py`; `tools/validate.py`; `tools/validate_harness.py`; current validation receipt | q++ builds the current runner/coordinator. Required registry case still first fails at k=1, replays 20/20, and repairs clean in 22 trials through k=2. A freshly installed separate QNX SDK client repeats acceptance. |
+| REQ-023 | `tools/build_qnx.py`; `tools/validate.py`; `tools/validate_harness.py`; current and historical validation receipts | q++ builds the current runner/coordinator; all 22 native manifest inputs match the tested source. Required registry case still first fails at k=1, replays 20/20, and repairs clean in 22 trials through k=2. Earlier installed QNX SDK client acceptance retains its source pin. |
 | REQ-024 | `native/process/state.hpp`; `native/process/default_application.cpp`; `native/process/runner.cpp`; native gateway records | Separate QNX publisher/gateway/consumer processes use shared memory and native messaging; termination and replacement verified after coordinator extraction. |
-| REQ-030 | `tests/test_replay.py`; current native witnesses/replay journals; current QNX SDK receipt | Both required QNX witnesses and the separate registry client reproduce 20/20. Audit checks per-attempt predicates and counters. Optional sampler order replay is separately regression-tested through explicit ordinary constraints. |
+| REQ-030 | `tests/test_replay.py`; current native witnesses/replay journals; historical QNX SDK receipt | Both required QNX witnesses and the new optional connection case reproduce 20/20; the earlier separate client result retains its source pin. Audit checks predicates and counters. CLI replay flushes started/completed attempt records and exits 2 on interruption without declaring a rate. A host regression checks partial retention; the completed optional native replay retains 40 diagnostic events. |
 | REQ-031 | `src/interleave/evidence.py::_reduction`; `tests/test_evidence.py`; native reduction journals | Gateway constraints 13→1 with 13 grants/1 restart retained; registry constraints 6→2 with 6 grants. Audit verifies all 25 reduction candidates against reruns, including rejected candidates. |
 | REQ-032 | `tests/test_evidence.py`; current native audited comparisons; scheduler study | Both current native repair comparisons exit 0 after evidence audits. Scheduler comparison has separate measurement semantics and does not promote a sampled-no-violation result into a repair claim. |
-| REQ-033 | `tests/test_cli.py`; `tests/test_scheduler_study.py`; `tests/test_review.py`; current native and SDK receipts | Host suite: 192 passed. Existing native run/replay/compare and SDK client pass. Compare-schedulers/audit-schedulers provide reproducible, offline reports; eight study bundles and 11,871 cross-platform projections are checked. The redesigned offline review and unpacked wheel preserve the existing native evidence. |
-| REQ-034 | `tools/capture_trace.py`; `tools/correlate_trace.py`; preserved `runs/harness-v1-native-trace/correlation.json` | Earlier F1-source 20-second kernel capture corroborates 20/20 process/restart/grant sequences. Current cross-platform comparison checks declared logical projections, not new kernel payloads. Decoder upper receive-ID bits remain unverified. |
-| REQ-035 | `src/interleave/operations.py::benchmark`; `runs/scheduler-v1-native-timing/benchmark.json`; matched study receipts | Current native registry timing: 20 trials after 3 warm-ups, p50 4.97 ms, p95 5.13 ms, no inconclusive/timeouts, on QEMU/KVM 2 vCPUs/2 GiB. Matched discovery experiment keeps conditional populations and budgets explicit. No production or general speedup claim. |
+| REQ-033 | `tests/test_cli.py`; `tests/test_scheduler_study.py`; `tests/test_review.py`; current native and historical SDK/review receipts | Host suite: 208 passed in private CI. Current native run/replay/compare passes for all three profiles. Historical installed-client, review/wheel and eight study bundles retain their source pins; 11,871 cross-platform projections were checked in that earlier study. |
+| REQ-034 | `tools/capture_trace.py`; `tools/correlate_trace.py`; preserved `runs/harness-v1-native-trace/correlation.json` | Earlier F1-source 20-second kernel capture corroborates 20/20 process/restart/grant sequences. Historical cross-platform comparison checks declared logical projections. This pass adds actual target execution but no new kernel capture; decoder upper receive-ID bits remain unverified. |
+| REQ-035 | `src/interleave/operations.py::benchmark`; current `runs/coid-v1-native-baseline/acceptance/throughput/benchmark.json`; historical matched-study receipts | Current throttled registry timing: 20 trials after 3 warm-ups, p50 102.09 ms, p95 198.80 ms, no inconclusive/timeouts, QEMU/KVM 1 vCPU/2 GiB at 10% of one host core. Cooling waits can enter host durations. Earlier uncapped 2-vCPU results retain their pin; these configurations are not a speed comparison or production timing claim. |
 | REQ-036 | Native failure/replay/comparison HTML reports; local recorded native demonstration | Functioning native workflow demonstrated locally, including actual target CLI reruns. Recording stays outside Git; public submission acceptance remains pending. |
 | REQ-040 | `tools/check_publication.py`; staged hook; history audits; `tests/test_publication.py`; `tests/test_sdk_setup.py`; `tests/test_qnx_vm.py` | Publication checks pass; SDK credentials, generated keys, licensed SDK/image, and raw artifacts remain local. Forced-staging tests reject submission files, recordings, captions, and run/cache roots without reading their contents. Authorship remains Aryan Neopane/GitHub noreply. |
 | REQ-041 | Top-level `LICENSE`; upstream/JSON manifests; `tools/fetch_dependencies.py --check`; deployment license handling | Original MIT and pinned upstream Apache-2.0/MIT provenance preserved; dependency bootstrap executes no upstream scripts. |
-| REQ-042 | README measured-results statement; tracked historical/current receipts; projection verifier | Measured random baseline is faster on both existing faults and is reported honestly. Acquisition and verification revisions, bounded versus sampled outcomes, host versus actual QNX execution, historical trace limits and profile scope remain explicit. |
+| REQ-042 | README measured-results statement; tracked historical/current receipts; projection verifier | Earlier random baseline is faster on both required faults and is reported honestly. Current optional connection case implements a documented misuse, not a new kernel/upstream bug. Acquisition and verification revisions, bounded versus sampled outcomes, host versus QNX execution, trace limits and profile scope remain explicit. |
 | REQ-043 | GitHub creation/MIT metadata; README toolchain/API map; preserved clean-clone native acceptance; current native and standalone receipts | Initial clean clone passed native acceptance with matching binaries at its recorded source pin. Current extraction was rebuilt/revalidated separately. Public repository and final public video remain pending; repository stays private. |
 
 ## Evidence motivating the cases
