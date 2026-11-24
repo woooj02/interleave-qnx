@@ -38,7 +38,7 @@ def test_cli_discovers_writes_replays_and_checks_fingerprint(tmp_path, capsys):
     data = json.loads(witness.read_text())
     data["runner_sha256"] = "0" * 64
     witness.write_text(json.dumps(data))
-    assert main(prefix + ["replay", str(witness)]) == 2
+    assert main(prefix + ["replay", str(witness), "--output", str(tmp_path / "changed-runner")]) == 2
     assert "fingerprint" in capsys.readouterr().err
 
 

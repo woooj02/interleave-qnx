@@ -16,6 +16,7 @@ from .operations import benchmark, doctor, deploy
 from .review import write_review
 from .evidence import audit_acceptance, audit_report
 from .study import audit_study, compare_schedulers
+from .artifacts import prepare_empty_directory, reserve_replay_output
 
 
 def load_campaign(path: Path) -> Campaign:
@@ -125,8 +126,8 @@ def main(argv=None) -> int:
             return 2 if any(b["inconclusive_trials"] for b in result["blocks"]) else 0
         if args.command == "run":
             campaign = load_campaign(args.campaign)
-            args.output.mkdir(parents=True, exist_ok=True)
-            with (args.output / "trials.jsonl").open("w") as journal:
+            prepare_empty_directory(args.output)
+            with (args.output / "trials.jsonl").open("x") as journal:
                 def record_trial(event):
                     journal.write(json.dumps(event) + "\n")
                     journal.flush()
@@ -146,18 +147,18 @@ def main(argv=None) -> int:
             return 1 if result["status"] == "failure" else 0 if result["status"] == "clean_within_bounds" else 2
         if args.command == "replay":
             directory = args.output or args.witness.parent
-            directory.mkdir(parents=True, exist_ok=True)
-            descriptor, name = tempfile.mkstemp(prefix="replay-attempts-", suffix=".jsonl", dir=directory)
-            with os.fdopen(descriptor, "w") as journal:
-                def record_attempt(event):
-                    journal.write(json.dumps(event) + "\n")
-                    journal.flush()
-                try:
-                    result = replay_witness(witness, backend, args.runs, record_attempt)
-                except KeyboardInterrupt:
-                    print("Replay interrupted; retained attempt journal: " + Path(name).name, file=sys.stderr)
-                    return 2
-            write_replay_report(directory, result)
+            with reserve_replay_output(directory):
+                descriptor, name = tempfile.mkstemp(prefix="replay-attempts-", suffix=".jsonl", dir=directory)
+                with os.fdopen(descriptor, "w") as journal:
+                    def record_attempt(event):
+                        journal.write(json.dumps(event) + "\n")
+                        journal.flush()
+                    try:
+                        result = replay_witness(witness, backend, args.runs, record_attempt)
+                    except KeyboardInterrupt:
+                        print("Replay interrupted; retained attempt journal: " + Path(name).name, file=sys.stderr)
+                        return 2
+                write_replay_report(directory, result)
             print(json.dumps({key: value for key, value in result.items() if key != "trials"}))
             return 0 if result["reproduced"] else 2
         old = json.loads(args.before.read_text())

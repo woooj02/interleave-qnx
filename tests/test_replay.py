@@ -108,4 +108,56 @@ def test_cli_interruption_preserves_completed_and_unconfirmed_attempts(tmp_path,
     assert events[1]["reproduced"] is True
     assert events[3]["trial"]["status"] == "trial_timeout" and events[3]["reproduced"] is False
     assert not (directory / "replay.json").exists()
+    assert not (directory / ".replay-reservation").exists()
     assert "interrupted" in capsys.readouterr().err.lower()
+    old_journal = files[0].read_bytes()
+    retry = ScriptedBackend([trial()])
+    monkeypatch.setattr(cli, "LocalBackend", lambda _: retry)
+    assert cli.main(["--backend", "threaded", "replay", str(path), "--runs", "1", "--output", str(directory)]) == 0
+    assert files[0].read_bytes() == old_journal
+    assert len(list(directory.glob("replay-attempts-*.jsonl"))) == 2
+    assert json.loads((directory / "replay.json").read_text())["reproduction_rate"] == "1/1"
+
+
+@pytest.mark.parametrize("name", ["replay.json", "replay.html"])
+def test_cli_replay_preserves_an_existing_result_without_executing(tmp_path, monkeypatch, capsys, name):
+    from interleave import cli
+    backend = ScriptedBackend([])
+    monkeypatch.setattr(cli, "LocalBackend", lambda _: backend)
+    path = tmp_path / "witness.json"
+    path.write_text(json.dumps(witness()))
+    output = tmp_path / "results"
+    output.mkdir()
+    (output / name).write_bytes(b"retained replay")
+    assert cli.main(["--backend", "threaded", "replay", str(path), "--output", str(output)]) == 2
+    assert "fresh --output" in capsys.readouterr().err
+    assert backend.calls == 0
+    assert {p.name: p.read_bytes() for p in output.iterdir()} == {name: b"retained replay"}
+
+
+def test_replay_reservation_excludes_a_second_writer_and_releases_on_error(tmp_path, monkeypatch, capsys):
+    from interleave import cli
+    from interleave.artifacts import reserve_replay_output
+    backend = ScriptedBackend([])
+    monkeypatch.setattr(cli, "LocalBackend", lambda _: backend)
+    path = tmp_path / "witness.json"
+    path.write_text(json.dumps(witness()))
+    output = tmp_path / "replay"
+    with pytest.raises(RuntimeError, match="test interruption"):
+        with reserve_replay_output(output):
+            assert cli.main(["--backend", "threaded", "replay", str(path), "--output", str(output)]) == 2
+            assert "already reserved" in capsys.readouterr().err
+            assert backend.calls == 0
+            raise RuntimeError("test interruption")
+    assert not (output / ".replay-reservation").exists()
+    assert not list(output.glob("replay-attempts-*.jsonl"))
+
+
+def test_replay_rejects_a_dangling_result_symlink(tmp_path):
+    from interleave.artifacts import reserve_replay_output
+    destination = tmp_path / "absent-history.json"
+    (tmp_path / "replay.json").symlink_to(destination)
+    with pytest.raises(ValueError, match="already contains"):
+        with reserve_replay_output(tmp_path):
+            raise AssertionError("The linked output must not be used")
+    assert not destination.exists()

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture(scope="module")
 def acceptance(tmp_path_factory):
-    output = tmp_path_factory.mktemp("review-acceptance")
+    output = tmp_path_factory.mktemp("review-acceptance") / "acceptance"
     subprocess.run([sys.executable, str(ROOT / "tools/validate.py"), "--local", "--runs", "3",
                     "--output", str(output)], cwd=ROOT, check=True, capture_output=True, timeout=30)
     return output

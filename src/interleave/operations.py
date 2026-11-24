@@ -13,6 +13,7 @@ import subprocess
 import time
 
 from .engine import Campaign
+from .artifacts import prepare_empty_directory
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -72,29 +73,30 @@ def benchmark(backend, scenario: str, runs: int, warmup: int, output: Path) -> d
     if type(runs) is not int or not 1 <= runs <= 10000 or type(warmup) is not int or not 0 <= warmup <= 1000:
         raise ValueError("Invalid benchmark run or warm-up count")
     campaign = Campaign(scenario, "fixed", max_preemptions=0)
-    placement = backend.fault_choices(campaign)[0] if hasattr(backend, "fault_choices") else None
-    from .engine import run_trial
-    for _ in range(warmup):
-        run_trial(backend, campaign, 0, {}, placement)
-    started = time.perf_counter()
-    trials = [run_trial(backend, campaign, 0, {}, placement) for _ in range(runs)]
-    elapsed = time.perf_counter() - started
-    durations = sorted(t["duration_seconds"] for t in trials)
-    incomplete = sum(t["status"] != "complete" for t in trials)
-    timeouts = sum("timeout" in t["status"] or "timeout" in t.get("control_error", "") for t in trials)
-    unclassified = sum(t["status"] != "complete" and "timeout" not in t["status"] and
-                       "timeout" not in t.get("control_error", "") for t in trials)
-    result = {"schema_version": 1, "platform": backend.platform, "scenario": scenario,
-              "runs": runs, "warmup_runs": warmup, "inconclusive_runs": incomplete,
-              "timeout_rate": timeouts / runs if not unclassified else None,
-              "unclassified_errors": unclassified, "p50_seconds": durations[math.ceil(runs * .5) - 1],
-              "p95_seconds": durations[math.ceil(runs * .95) - 1], "quantile_method": "nearest_rank",
-              "elapsed_seconds": elapsed, "completed_trials_per_minute": (runs - incomplete) * 60 / elapsed,
-              "configuration": {"campaign": campaign.__dict__, "target": trials[0].get("target"),
-                                "control_transport": trials[0].get("control_transport"),
-                                "runner_sha256": trials[0]["runner_sha256"]}, "trials": trials}
-    output.mkdir(parents=True, exist_ok=True)
-    (output / "benchmark.json").write_text(json.dumps(result, indent=2) + "\n")
+    prepare_empty_directory(output)
+    with (output / "benchmark.json").open("x") as report:
+        placement = backend.fault_choices(campaign)[0] if hasattr(backend, "fault_choices") else None
+        from .engine import run_trial
+        for _ in range(warmup):
+            run_trial(backend, campaign, 0, {}, placement)
+        started = time.perf_counter()
+        trials = [run_trial(backend, campaign, 0, {}, placement) for _ in range(runs)]
+        elapsed = time.perf_counter() - started
+        durations = sorted(t["duration_seconds"] for t in trials)
+        incomplete = sum(t["status"] != "complete" for t in trials)
+        timeouts = sum("timeout" in t["status"] or "timeout" in t.get("control_error", "") for t in trials)
+        unclassified = sum(t["status"] != "complete" and "timeout" not in t["status"] and
+                           "timeout" not in t.get("control_error", "") for t in trials)
+        result = {"schema_version": 1, "platform": backend.platform, "scenario": scenario,
+                  "runs": runs, "warmup_runs": warmup, "inconclusive_runs": incomplete,
+                  "timeout_rate": timeouts / runs if not unclassified else None,
+                  "unclassified_errors": unclassified, "p50_seconds": durations[math.ceil(runs * .5) - 1],
+                  "p95_seconds": durations[math.ceil(runs * .95) - 1], "quantile_method": "nearest_rank",
+                  "elapsed_seconds": elapsed, "completed_trials_per_minute": (runs - incomplete) * 60 / elapsed,
+                  "configuration": {"campaign": campaign.__dict__, "target": trials[0].get("target"),
+                                    "control_transport": trials[0].get("control_transport"),
+                                    "runner_sha256": trials[0]["runner_sha256"]}, "trials": trials}
+        report.write(json.dumps(result, indent=2) + "\n")
     return result
 
 

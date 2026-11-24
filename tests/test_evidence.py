@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture(scope="module")
 def evidence(tmp_path_factory):
-    output = tmp_path_factory.mktemp("evidence-audit")
+    output = tmp_path_factory.mktemp("evidence-audit") / "acceptance"
     subprocess.run([sys.executable, str(ROOT / "tools/validate.py"), "--local", "--runs", "3", "--output", str(output)],
                    cwd=ROOT, capture_output=True, check=True, timeout=30)
     return output

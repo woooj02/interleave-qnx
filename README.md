@@ -128,6 +128,14 @@ an unfinished journal does not establish a reproduction rate or a clean result.
 Start markers record the host call; completed records supply target observations.
 The completed `replay.json` remains the artifact used by the evidence audit.
 
+Campaign and benchmark output directories must be new or empty. The full
+acceptance validator requires a new directory. Reusing one exits 2 without
+replacing its retained evidence. A completed replay also requires a fresh
+`--output` for another execution; its default is still the witness directory
+for the first replay. Concurrent replays cannot share an output. Interrupted
+attempt journals remain intact and are never folded into a later replay's rate.
+If an interrupted process leaves an output reservation, select a fresh directory.
+
 For one campaign, exit 0 means its completed evidence is consistent, including
 a correctly documented failure. `run` and `compare` retain the application
 outcome exit codes above. A single discovery can be audited before replay or

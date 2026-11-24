@@ -24,7 +24,7 @@ def main():
     parser.add_argument("--runs", type=int, default=20)
     args = parser.parse_args()
     build = args.build_dir or Path("build" if args.local else "build-qnx")
-    args.output.mkdir(parents=True, exist_ok=True)
+    args.output.mkdir(parents=True, exist_ok=False)
     with ProcessBackend(build, target=args.target, remote_dir=args.remote_dir) as backend:
         probes = {}
         binaries = ("interleave-control-probe",) if args.local else ("interleave-checkpoint-probe", "interleave-control-probe")
