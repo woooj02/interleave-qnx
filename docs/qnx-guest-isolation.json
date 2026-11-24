@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "source_commit": "195ea8b18dcc851e824b58fba27178ceee2d5aba",
+  "scope": "Private QNX guest launch and disposable disk isolation; no scenario or scheduling algorithm changed",
+  "configured_target": "QNX SDP 8 x86_64 guest, QEMU/KVM, one vCPU, 2 GiB RAM",
+  "qemu_version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
+  "reproduced_failure": {
+    "descriptor_bytes": 512,
+    "standalone_CID_field": false,
+    "duplicate_parentCID_fields": 20,
+    "extent_line_truncated": true,
+    "guest_mounts_failed": [
+      "boot",
+      "system",
+      "data"
+    ],
+    "raw_evidence_retained": true
+  },
+  "repair": {
+    "disk": "mkqnximage flat disk-qemu",
+    "format": "raw",
+    "writes": "QEMU disposable overlay (snapshot=on)",
+    "descriptor_used": false,
+    "base_rebuilt": false,
+    "licensed_templates_modified": false
+  },
+  "native_checks": {
+    "distinct_boots": 2,
+    "first_boot_marker_absent_then_written_and_synced": true,
+    "second_boot_marker_absent": true,
+    "raw_base_sha256_unchanged": true,
+    "old_descriptor_sha256_unchanged": true,
+    "guest_stopped_after_each_batch": true
+  },
+  "resources": [
+    {
+      "phase": "write",
+      "nice": 15,
+      "cpu_max": [
+        10000,
+        100000
+      ],
+      "global_peak_celsius": 71.0
+    },
+    {
+      "phase": "read",
+      "nice": 15,
+      "cpu_max": [
+        10000,
+        100000
+      ],
+      "global_peak_celsius": 62.0
+    }
+  ],
+  "temperature_scope": "Global readings; task quota and cooling checks do not guarantee a whole-machine temperature ceiling.",
+  "raw_evidence": {
+    "runs/disk-isolation-write-1/validation.json": "4e1bff05dc83dfc91c80e3b203cf7ad79bbd1ad559574b01ff50123ec29bbfda",
+    "runs/disk-isolation-read-1/validation.json": "6f73bc0234817bb769a3a787def9a708e9b12362dccdc600c9d7d0e7676a62ac",
+    "runs/disk-isolation-write-1/disk-check.json": "9c7647d776cf672ae0ef5d4db68f9d629df6bf5bf488b5d6813dbebb87be931d",
+    "runs/disk-isolation-read-1/disk-check.json": "9c7647d776cf672ae0ef5d4db68f9d629df6bf5bf488b5d6813dbebb87be931d"
+  },
+  "host_ci": {
+    "url": "https://github.com/woooj02/interleave-qnx/actions/runs/45413829276",
+    "source_commit": "195ea8b18dcc851e824b58fba27178ceee2d5aba",
+    "tests_passed": 240,
+    "publication_check": "passed"
+  },
+  "limits": [
+    "The base disk is retained from earlier tests, not a freshly reinstalled OS. Changes are discarded relative to that base.",
+    "Isolation is per VM boot, not per scenario trial.",
+    "Host CI and native disk isolation are separate evidence; this receipt does not rerun scenario acceptance or establish a new adapter capability."
+  ],
+  "references": {
+    "qemu_snapshot_mode": "https://www.qemu.org/docs/master/system/images.html",
+    "qemu_vmdk_update_code": "https://github.com/qemu/qemu/blob/v8.2.2/block/vmdk.c"
+  }
+}
