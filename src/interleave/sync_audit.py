@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from .sync import SyncCampaign
+from .sync import SyncCampaign, digest
 from .sync_contract import check, fingerprint, need, same
 
 
@@ -30,6 +30,10 @@ def audit(report_path: Path):
             trial = row["trial"]
             need(trial["platform"] == "qnx" and trial["scenario"] == "mutex" and trial["variant"] == campaign.variant,
                  "Journal application label differs")
+            need(trial["workers"] == campaign.workers and trial["identity"]["workers"] == campaign.workers and
+                 trial["application_name"] == campaign.program and same(trial["identity"]["arguments"], list(campaign.arguments)) and
+                 trial["runner_sha256"] == digest(dict(program=campaign.program, identity=trial["identity"])),
+                 "Journal identity or declared worker/input scope differs")
             if identity is None:
                 identity = trial["identity"]
             need(same(identity, trial["identity"]), "Application or adapter identity changed")

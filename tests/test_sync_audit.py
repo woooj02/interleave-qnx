@@ -5,6 +5,7 @@ import json
 import pytest
 from interleave.sync_cli import main
 from interleave.sync_audit import audit
+from interleave.sync import digest
 from test_sync import clean, self_cycle
 
 
@@ -15,10 +16,12 @@ class AnalyticalBackend:
     def __init__(self, *_): pass
     def __enter__(self): return self
     def __exit__(self, *_): pass
-    def fingerprint(self, _): return "a" * 64
+    def fingerprint(self, campaign): return digest(dict(program=campaign.program, identity=self_cycle()["identity"]))
     def run(self, campaign, bound, constraints):
         t = deepcopy(self_cycle() if campaign.program == "bad" else clean())
         t["bound"], t["variant"] = bound, campaign.variant
+        t["application_name"] = campaign.program
+        t["runner_sha256"] = self.fingerprint(campaign)
         return t
 
 

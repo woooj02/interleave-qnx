@@ -14,9 +14,12 @@ class Synthetic:
         self.occurrences = [0] * workers
         self.pending = {}
         self.value = dict(schema_version=1, platform="qnx", scenario="mutex", variant="faulty", status="complete",
-                          completion_policy="continue_enabled_else_lowest_v1", restarts=0, identity={"synthetic": True},
-                          runner_sha256="a" * 64, workers=workers, bound=bound, mutex_owner_offset=4,
+                          completion_policy="continue_enabled_else_lowest_v1", restarts=0,
+                          identity=dict(application="1"*64, preload="2"*64, coordinator="3"*64, workers=workers, arguments=[]),
+                          workers=workers, bound=bound, mutex_owner_offset=4,
                           events=[], decisions=[], confirmations=[], classification="", observations={}, observed_acquisitions=0)
+        self.value["application_name"] = "synthetic"
+        self.value["runner_sha256"] = digest(dict(program="synthetic", identity=self.value["identity"]))
         self.event("hello", 0xffffffff, sequence=0, tid=1)
         for actor in range(workers):
             self.event("start", actor)

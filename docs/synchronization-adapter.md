@@ -86,11 +86,16 @@ outside this adapter's supported lifecycle.
 Only intercepted pthread mutex operations are modeled. Hidden/static calls,
 arbitrary I/O, signals, atomics and the rest of the OS are not systematically
 controlled. This is not an arbitrary-binary sandbox or a real-time deadline
-proof. Replay identity includes application, preload and coordinator bytes,
+proof. Replay identity includes the application basename, application, preload and coordinator bytes,
 worker count and arguments; it does not fingerprint every dynamic dependency.
 The same-cycle predicate retains actor operation and owner-acquisition ordinals
 and their cycle relation. It does not assign application semantics to heap
 objects or preserve ASLR addresses across executions.
+
+`target_seconds` measures the coordinator from trial construction through
+evidence assembly, excluding final teardown and serialization. Host durations
+also include transport and any cooling waits. These are measurements in the
+declared QEMU/CPU-quota configuration, not production deadline guarantees.
 
 The spdlog fixture uses unmodified pinned upstream headers and a message
 timestamp beyond the next rotation; it never changes the system clock. It

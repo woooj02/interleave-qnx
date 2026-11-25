@@ -111,7 +111,7 @@ class SyncBackend:
         return self.metadata[key]
 
     def fingerprint(self, campaign):
-        return digest(self.describe(campaign)["identity"])
+        return digest(dict(program=campaign.program, identity=self.describe(campaign)["identity"]))
 
     def run(self, campaign, bound, constraints):
         if type(bound) is not int or not 0 <= bound <= campaign.max_preemptions or not isinstance(constraints, dict) or any(
@@ -124,9 +124,11 @@ class SyncBackend:
             configuration=self.configuration(campaign), identity=meta["identity"], bound=bound,
             max_grants=campaign.max_grants, timeout_ms=max(100, int(campaign.trial_timeout * 1000)),
             nonce=secrets.randbits(63) + 1, constraints={str(k): v for k, v in constraints.items()})["trial"]
-        if trial.get("identity") != meta["identity"] or trial.get("scenario") != "mutex" or trial.get("platform") != "qnx" or trial.get("completion_policy") != POLICY:
+        if (trial.get("identity") != meta["identity"] or type(trial.get("workers")) is not int or trial["workers"] != campaign.workers or
+                trial.get("scenario") != "mutex" or trial.get("platform") != "qnx" or trial.get("completion_policy") != POLICY):
             raise ValueError("Synchronization trial identity mismatch")
-        trial.update(variant=campaign.variant, bound=bound, runner_sha256=digest(meta["identity"]), duration_seconds=time.monotonic() - start,
+        trial.update(variant=campaign.variant, application_name=campaign.program, bound=bound,
+                     runner_sha256=digest(dict(program=campaign.program, identity=meta["identity"])), duration_seconds=time.monotonic() - start,
                      control_transport="qnx-msgsend", target={k: meta[k] for k in ["system", "release", "machine"]})
         return trial
 
@@ -147,12 +149,15 @@ def reduce(campaign, backend, failure, record_trial):
     accepted = trial["status"] == "complete" and wanted in {v["rule"] for v in issues}
     record_trial(dict(phase="reduce_batch", bound=failure["bound"], constraints={}, accepted=accepted, trial=trial))
     if not accepted:
-        return reduce_failure(campaign, backend, failure, record_trial, oracle=oracle)
+        result = reduce_failure(campaign, backend, failure, record_trial, oracle=oracle)
+        result["candidates_rechecked"] += 1
+        result["batch_candidates_rechecked"] = 1
+        return result
     before = dict(executed_grants=len(failure["trial"]["decisions"]), constraints=len(failure["constraints"]), restarts=0)
     return dict(status="reduced" if before["constraints"] else "no_verified_reduction", before=before,
                 after=dict(executed_grants=len(trial["decisions"]), constraints=0, restarts=0), candidates_rechecked=1,
                 constraints={}, trial=trial, fault_candidates_rechecked=0, campaign=campaign.__dict__, restart_at=None,
-                failure_rule=wanted, minimality="empty_constraint_set_rechecked")
+                failure_rule=wanted, minimality="empty_constraint_set_rechecked", batch_candidates_rechecked=1)
 
 
 def deploy(build_dir, target, remote_root, programs, licenses=()):

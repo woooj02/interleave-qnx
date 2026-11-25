@@ -11,7 +11,10 @@ set(CMAKE_CXX_STANDARD 17)
 get_filename_component(INTERLEAVE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 add_compile_definitions(_QNX_SOURCE)
 add_library(interleave-mutex SHARED "${INTERLEAVE_ROOT}/native/mutex/hook.c")
-add_executable(interleave-mutex-runner "${INTERLEAVE_ROOT}/native/mutex/runner.cpp")
+add_executable(interleave-mutex-runner "${INTERLEAVE_ROOT}/native/mutex/runner.cpp" "${INTERLEAVE_ROOT}/native/mutex/fingerprint.cpp")
+# Keep debug-friendly control code, but do not perform repeated file validation
+# with an unoptimized SHA implementation. The same bytes are still hashed.
+set_source_files_properties("${INTERLEAVE_ROOT}/native/mutex/fingerprint.cpp" PROPERTIES COMPILE_OPTIONS "-O2")
 target_include_directories(interleave-mutex-runner PRIVATE "${INTERLEAVE_ROOT}/.cache/json/single_include")
 foreach(target interleave-mutex interleave-mutex-runner)
   target_compile_options(${target} PRIVATE -Wall -Wextra -O0 -g)

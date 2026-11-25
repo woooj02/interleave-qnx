@@ -1,5 +1,5 @@
 #include "wire.h"
-#include "../process/digest.hpp"
+#include "fingerprint.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <array>
@@ -27,7 +27,7 @@
 #include <unistd.h>
 using json=nlohmann::json;
 using Clock=std::chrono::steady_clock;
-using interleave::process::sha256_file;
+using interleave::mutex_adapter::sha256_file;
 static_assert(sizeof(rcvid_t)==8,"QNX 8 receive handles must not be truncated");
 static_assert(sizeof(void*)==8 && EDEADLK==45 && EBUSY==16,"Unsupported QNX mutex ABI");
 static volatile sig_atomic_t interrupted=0;
@@ -84,6 +84,7 @@ struct Actor { uint64_t tid=0,sequence=0,occurrence=0; bool started=false,done=f
 struct Mutex { unsigned id=0,kind=0,depth=0; int owner=-1; uint64_t acquired=0; bool live=true; };
 
 class Trial {
+    Clock::time_point began=Clock::now();
     Configuration config; std::string self,directory; json expected,events=json::array(),decisions=json::array();
     int channel=-1,process=-1; pid_t child=-1; bool reaped=false,hello=false; int exit_status=0;
     std::array<Actor,IM_WORKERS> actors{}; std::map<uint64_t,Mutex> mutexes;
@@ -249,7 +250,7 @@ class Trial {
 public:
     Trial(const json& request,const std::string& executable):config(request.at("configuration")),self(executable),expected(request.at("identity")) {
         bound=unsigned(number(request.at("bound"),0,2)); max_grants=unsigned(number(request.at("max_grants"),1,1000));
-        auto timeout=number(request.at("timeout_ms"),100,60000); deadline=Clock::now()+std::chrono::milliseconds(timeout);
+        auto timeout=number(request.at("timeout_ms"),100,60000); deadline=began+std::chrono::milliseconds(timeout);
         require(request.at("nonce").is_number_unsigned(),"unsigned_nonce_required"); nonce=request.at("nonce").get<uint64_t>(); require(nonce,"nonce_required");
         require(request.at("constraints").is_object(),"constraints_required");
         for (auto i=request.at("constraints").begin();i!=request.at("constraints").end();++i) {
@@ -315,12 +316,14 @@ public:
                 result["application_exit"]=0;
             }
             require(expected==config.identity(self),"binary_identity_changed_during_trial");
+            require(Clock::now()<deadline,"trial_timeout");
             result["status"]="complete";
         } catch (const std::exception& error) {result["reason"]=error.what();}
         result["events"]=events;result["decisions"]=decisions;result["confirmations"]=confirmations;
         result["classification"]=classification;result["workers"]=config.workers;result["observations"]=json::object();
         result["mutex_owner_offset"]=offsetof(pthread_mutex_t,__owner);
         result["observed_acquisitions"]=acquisitions;
+        result["target_seconds"]=std::chrono::duration<double>(Clock::now()-began).count();
         return result;
     }
 };
