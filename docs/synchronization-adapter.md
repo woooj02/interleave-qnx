@@ -139,3 +139,11 @@ use `campaigns/mutex/rollback_faulty.json` and `rollback_fixed.json`. Exit 42
 means logs remain after rollback; exit 44 means the preparation count differs
 from one. Exit 43 is an unexpected execution error and remains inconclusive.
 This rechecks a published failure and its repair; it is not a new discovery.
+
+For an uncontrolled baseline, launch the same component-test executable without
+the preload: `rollback-test-before --repeat 10000`. Every iteration creates fresh
+component state and two ordinary OS-scheduled workers. The result counts both
+test predicates, execution errors and the first nonzero trial. Run the repaired
+executable with the same count. This is a reduced component stress workload,
+not the gateway benchmark or a production-load measurement. A sampled run with
+zero failures does not establish bounded coverage.

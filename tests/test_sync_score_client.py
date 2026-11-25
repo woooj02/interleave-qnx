@@ -1,5 +1,6 @@
 """Build the ordinary component regression without the Interleave SDK."""
 from pathlib import Path
+import json
 import subprocess
 
 
@@ -14,3 +15,8 @@ def test_independent_component_test_build_and_repaired_postconditions(tmp_path):
     repaired = subprocess.run([str(tmp_path / "rollback-test-after")],
                               check=True, capture_output=True, text=True, timeout=5)
     assert repaired.stdout.strip() == "preparations=1 remaining_logs=0"
+    sampled = subprocess.run([str(tmp_path / "rollback-test-after"), "--repeat", "50"],
+                             check=True, capture_output=True, text=True, timeout=5)
+    outcomes = json.loads(sampled.stdout)
+    assert outcomes["runs"] == 50 and outcomes["method"] == "ordinary-os-scheduling"
+    assert outcomes["rollback_failures"] == outcomes["preparation_failures"] == outcomes["execution_errors"] == 0
