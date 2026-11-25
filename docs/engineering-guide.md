@@ -397,7 +397,7 @@ uncorrelated; the separate `correlation.json` records the checks and limits.
 The gateway defect is deliberately introduced and report-inspired. It is not
 claimed as a newly found upstream QNX bug. The registry comparison reproduces a
 known S-CORE fix using its original files and a reduced executor/log harness;
-see [benchmark provenance](benchmarks/score/README.md).
+see [benchmark provenance](../benchmarks/score/README.md).
 
 ## Publication
 

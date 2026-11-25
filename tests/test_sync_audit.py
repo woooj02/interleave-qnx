@@ -3,7 +3,7 @@ from copy import deepcopy
 import hashlib
 import json
 import pytest
-from interleave.sync_cli import main
+from interleave.sync_cli import main, page
 from interleave.sync_audit import audit
 from interleave.sync import digest
 from test_sync import clean, self_cycle
@@ -79,3 +79,19 @@ def test_audit_reconstructs_choices_even_when_journal_hash_is_replaced(tmp_path,
     (output/"report.json").write_text(json.dumps(report))
     with pytest.raises(ValueError, match="choices"):
         audit(output/"report.json")
+
+
+def test_report_explains_the_native_outcome_and_keeps_test_output_inert(tmp_path):
+    trial = self_cycle()
+    trial["application_stdout"] = '</pre><script>window.injected=true</script>'
+    report = dict(status="failure", total_trials=1, bounds=dict(max_preemptions=0), failure=dict(trial=trial))
+    output = tmp_path / "report.html"
+    page(output, report)
+    rendered = output.read_text()
+    assert "QNX rejected the request with EDEADLK" in rendered
+    assert "The lock dependency" in rendered and "Worker 0" in rendered
+    assert '<script>window.injected' not in rendered and '&lt;script&gt;' in rendered
+    report.update(status="inconclusive", failure=None, sample_passing_trial=clean())
+    page(output, report)
+    assert "did not complete the declared search" in output.read_text()
+    assert "observed workers completed" not in output.read_text()

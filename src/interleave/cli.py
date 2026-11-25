@@ -214,6 +214,9 @@ def main(argv=None) -> int:
         if not baseline_has_violation:
             return 2
         return 0 if repaired else 1 if new["status"] == "failure" else 2
+    except KeyboardInterrupt:
+        print("interleave: interrupted; check the selected output directory", file=sys.stderr)
+        return 2
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
         print(f"interleave: {error}", file=sys.stderr)
         return 2

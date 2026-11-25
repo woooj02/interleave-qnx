@@ -21,18 +21,55 @@ def save(path, value):
 
 
 def page(path, value, data_name="report.json"):
-    title = "Interleave / Synchronization"
+    escape = lambda v: html.escape(str(v))
     status = value["status"]
-    body = html.escape(json.dumps(value, indent=2))
+    title = {"failure": "A failing order was found", "clean_within_bounds": "The bounded search completed",
+             "reproduced": "The witness reproduced", "not_reproduced": "Replay needs review",
+             "inconclusive": "This run needs review"}.get(status, status.replace("_", " ").capitalize())
     count = value.get("total_trials", value.get("attempted_runs", 0))
-    bound = value.get("bounds", {}).get("max_preemptions", "—")
+    bound = value.get("bound", value.get("bounds", {}).get("max_preemptions", "—"))
     rate = value.get("reproduction_rate", "Not measured in this report")
-    path.write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
-<style>body{{margin:0;background:#101311;color:#e7ece4;font:16px system-ui}}main{{max-width:1000px;margin:auto;padding:40px 24px}}h1{{font-size:clamp(28px,5vw,54px)}}small{{color:#b2c4b6}}.status{{border-left:4px solid #c2ef86;padding:16px;background:#1b251e}}pre{{padding:20px;background:#19201b;overflow:auto;font-size:13px;line-height:1.5}}summary{{cursor:pointer;padding:16px 0}}a{{color:#c2ef86}}</style>
-<main><small>INTERLEAVE · QNX 8 · OPTIONAL MUTEX ADAPTER</small><h1>Synchronization campaign</h1><p class="status">{html.escape(status)}</p>
-<p>Recorded executions: <strong>{count}</strong> · Declared preemption bound: <strong>{bound}</strong></p><p>Observed replay: <strong>{html.escape(str(rate))}</strong></p>
-<p>Coverage applies to the declared pthread workers and intercepted mutex operations. Kernel wait confirmation and native rejected reentry are distinct results. This is not whole-OS determinism or a real-time deadline proof.</p>
-<p><a href="{html.escape(data_name, quote=True)}">Machine-readable report</a> · <a href="trials.jsonl">Retained trial journal</a></p><details><summary>Inspect recorded evidence</summary><pre>{body}</pre></details></main></html>''')
+    failure = value.get("failure") or {}
+    reduction = value.get("reduction") or {}
+    trial = reduction.get("trial") or failure.get("trial") or value.get("inconclusive_trial") or value.get("sample_passing_trial") or {}
+    if not trial and value.get("trials"):
+        trial = value["trials"][0].get("trial", {})
+    classification = trial.get("classification", "")
+    explanation = "The recorded result is scoped to the declared workers and intercepted private mutex operations."
+    if status == "inconclusive":
+        explanation = "The run did not complete the declared search. Inspect the retained journal for the last attempt."
+    elif status in {"partial_reproduction", "not_reproduced"}:
+        explanation = f"The saved failure predicate did not reproduce in every attempt. Observed replay: {rate}."
+    elif trial.get("status") == "complete":
+        if classification == "declared-test-exit":
+            explanation = f"Your test returned declared failure code {trial['application_exit']}. Its own assertion failed under this order."
+        elif classification == "native-rejected-nonrecursive-reentry":
+            explanation = "A worker tried to lock a non-recursive mutex it already owned. QNX rejected the request with EDEADLK."
+        elif classification == "kernel-mutex-wait-cycle":
+            explanation = "Workers wait for mutexes held by one another. The QNX kernel confirmed their mutex waits."
+        else:
+            explanation = "The observed workers completed and the application exited successfully."
+    cycle = trial.get("cycle", [])
+    cycle_rows = "".join(f"<tr><td>Worker {escape(e['actor'])}</td><td>Mutex {escape(e['resource'])}</td><td>Worker {escape(e['owner'])}</td></tr>" for e in cycle)
+    cycle_view = f"<section><h2>The lock dependency</h2><table><thead><tr><th>Waiting worker</th><th>Requested mutex</th><th>Current owner</th></tr></thead><tbody>{cycle_rows}</tbody></table></section>" if cycle_rows else ""
+    decisions = trial.get("decisions", [])
+    rows = "".join(f"<tr><td>{i}</td><td>Worker {escape(d['actor'])}</td><td>{escape(d['operation'])}</td><td>Mutex {escape(d['resource'])}</td><td>{escape(d['preemptions'])}</td></tr>" for i,d in enumerate(decisions[:128]))
+    trace_view = f"<details><summary>Recorded worker order · {len(decisions)} mutex grants</summary><div class=scroll><table><thead><tr><th>Step</th><th>Worker</th><th>Operation</th><th>Mutex</th><th>Switches so far</th></tr></thead><tbody>{rows}</tbody></table></div><p>Showing {min(128,len(decisions))} grants. The full trial journal is linked below.</p></details>" if rows else ""
+    reduced = ""
+    if reduction:
+        before, after = reduction["before"], reduction["after"]
+        reduced = f"<section><h2>A smaller regression test</h2><p>Forced ordering choices: <strong>{before['constraints']} → {after['constraints']}</strong>. Executed grants: <strong>{before['executed_grants']} → {after['executed_grants']}</strong>.</p><p>Accepted removals were executed again and checked against the same failure predicate.</p></section>"
+    output = "".join(f"<h3>{label}</h3><pre>{escape(trial[field])}</pre>" for field,label in [("application_stdout","Test output"),("application_stderr","Test diagnostics")] if trial.get(field))
+    output = f"<section>{output}</section>" if output else ""
+    necessity = value.get("search_necessity_gate")
+    normal = "The complete zero-switch search passed before this failure was found." if necessity is True else ""
+    switch_text = f"k={bound} permits at most {bound} forced {'switch' if bound==1 else 'switches'} away from a worker that can continue." if isinstance(bound,int) else "The witness retains the recorded switch bound."
+    path.write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interleave · Synchronization</title>
+<style>body{{margin:0;background:#101311;color:#e7ece4;font:16px system-ui;line-height:1.6}}main{{max-width:1000px;margin:auto;padding:40px 24px}}h1{{font-size:clamp(28px,5vw,54px);line-height:1.1}}small,p{{color:#b2c4b6}}strong{{color:#e7ece4}}.status{{border-left:4px solid #c2ef86;padding:16px;background:#1b251e}}section,details{{margin:28px 0}}pre{{padding:20px;background:#19201b;overflow:auto;font-size:13px;line-height:1.5}}summary{{cursor:pointer;padding:16px 0}}a{{color:#c2ef86}}table{{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}}td,th{{padding:10px;border-bottom:1px solid #344138}}.scroll{{overflow:auto}}.metrics{{display:flex;flex-wrap:wrap;gap:28px}}.metrics strong{{display:block;font-size:28px}}</style>
+<main><small>INTERLEAVE · QNX 8 · SYNCHRONIZATION TEST</small><h1>{escape(title)}</h1><p class="status">{escape(explanation)}</p><p>{escape(normal)}</p>
+<div class="metrics"><div><small>Search or replay attempts</small><strong>{count}</strong></div><div><small>Switch bound</small><strong>{escape(bound)}</strong></div><div><small>Observed replay</small><strong>{escape(rate)}</strong></div></div><p>{escape(switch_text)}</p>
+{cycle_view}{reduced}{output}{trace_view}
+<p><a href="{html.escape(data_name, quote=True)}">Machine-readable report</a> · <a href="trials.jsonl">Full trial journal</a></p><details><summary>Technical details and execution scope</summary><p>Coverage is limited to declared workers and intercepted private mutex operations. A successful bounded result applies to that scope. Test exit-code replay checks the same declared code; it does not infer the assertion's cause.</p><pre>{escape(json.dumps(value, indent=2))}</pre></details></main></html>''')
 
 
 @contextmanager
