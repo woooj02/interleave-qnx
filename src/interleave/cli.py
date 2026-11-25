@@ -32,6 +32,16 @@ def main(argv=None) -> int:
     parser.add_argument("--runners", nargs=2, metavar=("FAULTY", "FIXED"),
                         help="Executable basenames for process run/replay/benchmark/compare-schedulers")
     commands = parser.add_subparsers(dest="command", required=True)
+    quick = commands.add_parser("quickstart", help="Build, find, replay, verify the repair, and open the review")
+    quick.add_argument("--output", type=Path, required=True)
+    quick.add_argument("--native", action="store_true", help="Use the licensed QNX SDK and a fresh private QEMU guest")
+    quick.add_argument("--sdk-root", type=Path)
+    quick.add_argument("--no-open", action="store_true")
+    init = commands.add_parser("init", help="Create a campaign for a separately built QNX pthread test")
+    init.add_argument("--program", required=True)
+    init.add_argument("--workers", type=int, required=True)
+    init.add_argument("--failure-exit", type=int, action="append", default=[])
+    init.add_argument("--output", type=Path, required=True)
     run = commands.add_parser("run", help="Search compiled scenario checkpoint orders")
     run.add_argument("campaign", type=Path)
     run.add_argument("--output", type=Path, required=True)
@@ -71,6 +81,16 @@ def main(argv=None) -> int:
     try:
         if args.runners and args.command not in {"run", "replay", "benchmark", "compare-schedulers"}:
             raise ValueError("--runners applies only to process execution commands; use the application's own deployment workflow")
+        if args.command == "init":
+            from .onboarding import init_campaign
+            print(json.dumps(init_campaign(args.program, args.workers, args.failure_exit, args.output)))
+            return 0
+        if args.command == "quickstart":
+            from .onboarding import quickstart
+            if args.sdk_root and not args.native:
+                raise ValueError("--sdk-root applies to --native quickstart")
+            print(json.dumps(quickstart(args.output, native=args.native, sdk_root=args.sdk_root, open_review=not args.no_open)))
+            return 0
         if args.command == "doctor":
             result = doctor()
             print(json.dumps(result, indent=2))
