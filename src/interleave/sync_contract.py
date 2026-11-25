@@ -31,16 +31,22 @@ class Transcript:
         self.trial, self.bound, self.constraints = trial, bound, constraints
         self.count = trial["workers"]
         need(type(self.count) is int and 1 <= self.count <= 8, "Invalid worker count")
+        self.failure_exits = trial["identity"]["failure_exits"]
+        need(isinstance(self.failure_exits, list) and len(self.failure_exits) <= 16 and
+             all(type(code) is int and 1 <= code <= 125 for code in self.failure_exits) and
+             self.failure_exits == sorted(set(self.failure_exits)), "Invalid declared test exits")
         self.actors = [dict(tid=None, sequence=0, occurrence=0, pending=None, done=False) for _ in range(self.count)]
         self.objects, self.next_resource = {}, 0
         self.grants, self.previous, self.preemptions = [], None, 0
         self.executing = None
         self.diagnostic, self.diagnostic_releases, self.diagnostic_acks = None, [], []
         self.hello = False
+        self.main_ready = None
+        self.main_released = False
         self.acquisitions = 0
 
     def settle(self):
-        need(all(a["tid"] and (a["done"] or a["pending"]) for a in self.actors), "Grant before quiescent workers")
+        need(self.main_ready and all(a["tid"] and (a["done"] or a["pending"]) for a in self.actors), "Grant before quiescent workers")
         for a in self.actors:
             f = a["pending"]
             if not f:
@@ -92,10 +98,20 @@ class Transcript:
              all(0 <= f[k] < 2**32 for k in ["actor", "mutex_kind", "initial_owner"]) and -2**31 <= f["result"] < 2**31,
              "Native event exceeds wire field width")
         kind, actor = f["kind"], f["actor"]
-        need(kind in {"hello", "start", "request", "grant", "ack", "done", "diagnostic_release", "diagnostic_ack"}, "Unknown transcript event")
+        need(kind in {"hello", "main_ready", "main_release", "start", "request", "grant", "ack", "done", "diagnostic_release", "diagnostic_ack"}, "Unknown transcript event")
         if kind == "hello":
             need(not self.hello and actor == 0xffffffff and f["tid"] == 1 and f["sequence"] == 0, "Invalid hello")
             self.hello = True
+            return
+        if kind in {"main_ready", "main_release"}:
+            need(self.hello and actor==0xffffffff and f["tid"]==1 and f["sequence"]==1 and f["occurrence"]==0, "Invalid main boundary")
+            if kind=="main_ready":
+                need(self.main_ready is None, "Repeated main boundary")
+                self.main_ready=f
+            else:
+                need(self.main_ready and not self.main_released and all(a["done"] for a in self.actors) and
+                     same(f,dict(self.main_ready,kind="main_release")), "Main released before workers completed")
+                self.main_released=True
             return
         need(self.hello and type(actor) is int and 0 <= actor < self.count, "Invalid actor")
         a = self.actors[actor]
@@ -187,10 +203,17 @@ class Transcript:
         if self.constraints:
             need(max(self.constraints) < len(self.grants), "Unused replay constraints")
         if not self.diagnostic:
-            need(all(a["done"] for a in self.actors) and self.executing is None and self.trial.get("application_exit") == 0,
+            code=self.trial.get("application_exit")
+            need(all(a["done"] for a in self.actors) and self.main_released and self.executing is None and type(code) is int and
+                 (code==0 or code in self.failure_exits),
                  "Clean trial lacks full worker/process completion")
-            need(not self.trial.get("cycle") and not self.trial["confirmations"] and not self.trial["classification"], "Unexpected failure claim")
+            need(not self.trial.get("cycle") and not self.trial["confirmations"], "Unexpected failure claim")
+            if code:
+                need(self.trial["classification"]=="declared-test-exit", "Missing declared test outcome")
+                return [dict(rule="test-exit:"+str(code),detail="Declared application test failure",exit_code=code)]
+            need(not self.trial["classification"], "Unexpected failure classification")
             return []
+        need(not self.main_released, "Main was released during a diagnosed worker cycle")
         need(set(self.diagnostic_releases) == set(self.diagnostic), "Incomplete diagnostic releases")
         description = []
         for actor in self.diagnostic:
@@ -221,7 +244,8 @@ def check(trial, bound=None, constraints=None):
     if trial.get("status") != "complete":
         return []
     need(type(trial.get("schema_version")) is int and trial["schema_version"] == 1 and trial.get("scenario") == "mutex" and trial.get("platform") == "qnx" and
-         trial.get("completion_policy") == POLICY and trial.get("mutex_owner_offset") == 4, "Unsupported native adapter identity")
+         trial.get("completion_policy") == POLICY and trial.get("mutex_owner_offset") == 4 and
+         trial.get("startup_policy")=="workers_after_main_join_v1", "Unsupported native adapter identity")
     bound = trial["bound"] if bound is None else bound
     need(type(bound) is int and 0 <= bound <= 2 and isinstance(trial["events"], list), "Invalid bound or event stream")
     model = Transcript(trial, bound, constraints)

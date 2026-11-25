@@ -2,10 +2,11 @@
 #define INTERLEAVE_MUTEX_WIRE_H
 #include <stdint.h>
 
-#define IM_VERSION 1u
+#define IM_VERSION 2u
+#define IM_STARTUP_POLICY "workers_after_main_join_v1"
 #define IM_WORKERS 8u
 #define IM_MAIN UINT32_MAX
-enum im_kind { IM_HELLO=1, IM_START, IM_REQUEST, IM_ACK, IM_DONE, IM_UNSUPPORTED };
+enum im_kind { IM_HELLO=1, IM_START, IM_REQUEST, IM_ACK, IM_DONE, IM_UNSUPPORTED, IM_MAIN_READY };
 enum im_operation { IM_LOCK=1, IM_TRY, IM_UNLOCK, IM_INIT, IM_DESTROY };
 /* A kind is recursive (0), error-checking (1), or normal (2). */
 typedef struct {

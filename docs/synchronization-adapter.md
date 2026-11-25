@@ -38,9 +38,9 @@ interleave-sync --build-dir build-qnx-mutex --target interleave-native --remote-
 interleave-sync audit runs/sync-abba-faulty/report.json
 ```
 
-`run` exits 0 for a fully explored bounded clean result, 1 for a verified cycle,
+`run` exits 0 for a fully explored bounded clean result, 1 for a verified violation,
 and 2 for an inconclusive or unverified result. `replay` exits 0 only when every
-requested attempt reproduces the same cycle predicate, otherwise 2. Reports,
+requested attempt reproduces the same failure predicate, otherwise 2. Reports,
 the retained journal, the reduced witness and the stored-evidence audit have
 distinct roles. A successful stored audit performs no new QNX execution.
 
@@ -64,6 +64,12 @@ the previous enabled actor, otherwise the lowest actor ID.
 ## Contract and scope
 
 The contract rejects cyclic acquisition attempts on observed private mutexes.
+An optional `expectation.failure_exits` list reuses an ordinary test's exit-code
+assertions. Zero means successful completion. Only explicitly declared codes
+from 1 through 125 are test failures; signals, instrumentation exits and other
+codes remain inconclusive. A test-exit replay checks the same declared exit
+predicate, not an inferred internal cause. Use distinct codes for distinct
+assertions or select one existing unit test.
 The native coordinator tracks actual successful acquisitions and releases. On
 a cycle, diagnostic releases execute the pending operations against the kernel;
 they are recorded separately from searched scheduling grants. The checker
@@ -75,7 +81,14 @@ independently establish the ownership graph supplied by the operation trace.
 The supported target is QNX 8 x86_64, with full-width `rcvid_t` handling and the
 verified `pthread_mutex_t.__owner` wait identity. Workers must be created by the
 main thread, all declared workers must start, and worker functions must return
-normally. Main-thread initialization and joining are outside the search.
+normally. Worker function execution is held until the main thread reaches its
+first join after creating all workers. Main is held at that boundary until the
+worker phase completes. This supports quiescent setup, including C++ thread
+construction, without treating its allocations as application concurrency.
+It deliberately does not search startup races or main-thread interaction with
+running workers. Tests that need worker progress before the first join are
+outside this execution policy. Main-thread initialization, postconditions and
+joining are outside the search.
 Main synchronization while workers run, nested creation, worker joins, condition
 waits, barriers, timed mutex waits, blocking rwlocks and semaphores are rejected
 when intercepted. Timeouts, unsupported behavior, unexpected actual results,
@@ -104,3 +117,25 @@ and its [published repair](https://github.com/gabime/spdlog/commit/0b86d6a451ce7
 This optional defect can appear at zero preemptions. It does not demonstrate
 that search was necessary, and it is not a new discovery. The original required
 cases and the owned ABBA example retain their separate search-necessity gates.
+
+## Ordinary component tests
+
+`examples/mutex/score` is a separate CMake application that links the pinned
+upstream rollback component and the platform thread library. It does not import
+Interleave. The ID/assert adapters are the same dependency substitutions used by
+the original reduced benchmark. Upstream synchronization files stay unchanged.
+The caller follows each revision's API, including the repaired preparation flag
+under the entry mutex. This is a reduced component regression, not a deployment
+of the full S-CORE middleware.
+
+```sh
+cmake -S examples/mutex/score -B build-qnx-rollback-test -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/qnx-x86_64.cmake"
+cmake --build build-qnx-rollback-test --parallel 1
+cp build-qnx-rollback-test/rollback-test-before build-qnx-rollback-test/rollback-test-after build-qnx-mutex/
+```
+
+Stage those two applications with the same `deploy --program` interface, then
+use `campaigns/mutex/rollback_faulty.json` and `rollback_fixed.json`. Exit 42
+means logs remain after rollback; exit 44 means the preparation count differs
+from one. Exit 43 is an unexpected execution error and remains inconclusive.
+This rechecks a published failure and its repair; it is not a new discovery.

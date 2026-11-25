@@ -23,6 +23,8 @@ static int (*real_join)(pthread_t,void**);
 typedef struct { unsigned inside, active, retired, actor; uint64_t sequence, occurrence; } slot;
 static slot slots[4096];
 static _Atomic unsigned created, joined;
+static _Atomic unsigned search_active;
+static unsigned main_ready_sent;
 static pthread_t worker_tids[IM_WORKERS];
 static unsigned worker_joined[IM_WORKERS];
 static unsigned expected;
@@ -76,7 +78,7 @@ static int monitored(void) {
     if (!configured || s->inside || s->retired) return 0;
     if (s->active) return 1;
     /* libc starts a new thread before our bridge can mark it as an actor. */
-    if ((uint64_t)pthread_self()==1 && atomic_load(&created)>atomic_load(&joined)) unsupported(100);
+    if ((uint64_t)pthread_self()==1 && atomic_load(&search_active)) unsupported(100);
     return 0;
 }
 static void* parent_watch(void* ignored) {
@@ -107,7 +109,7 @@ static void* start_actor(void* value) {
     slot* s=current(); s->inside=1;
     start_data data=*(start_data*)value; free(value);
     s->actor=data.actor; s->active=1; s->sequence=0; s->occurrence=0;
-    exchange(IM_START,0,NULL,0,0); s->inside=0;
+    exchange(IM_START,0,NULL,0,0); atomic_store(&search_active,1); s->inside=0;
     void* result=data.function(data.argument);
     s->inside=1; exchange(IM_DONE,0,NULL,0,0);
     s->active=0; s->retired=1; s->inside=0;
@@ -136,6 +138,12 @@ int pthread_join(pthread_t thread,void** result) {
     while (index<atomic_load(&created) && worker_tids[index]!=thread) ++index;
     if (index>=atomic_load(&created) || worker_joined[index]) unsupported(104);
     unsigned old=s->inside; s->inside=1;
+    if (!main_ready_sent) {
+        if (atomic_load(&created)!=expected) unsupported(107);
+        main_ready_sent=1;
+        exchange(IM_MAIN_READY,0,NULL,0,0);
+        atomic_store(&search_active,0);
+    }
     int code=real_join(thread,result); s->inside=old;
     if (!code) {worker_joined[index]=1;atomic_fetch_add(&joined,1);}
     return code;

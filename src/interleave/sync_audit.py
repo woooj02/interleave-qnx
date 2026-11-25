@@ -14,11 +14,11 @@ def audit(report_path: Path):
     metadata = report["trial_journal"]
     need(metadata["file"] == "trials.jsonl", "Unexpected journal path")
     journal = report_path.parent / "trials.jsonl"
-    digest = hashlib.sha256()
+    journal_digest = hashlib.sha256()
     with journal.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    need(digest.hexdigest() == metadata["sha256"], "Journal hash mismatch")
+            journal_digest.update(block)
+    need(journal_digest.hexdigest() == metadata["sha256"], "Journal hash mismatch")
     bound, stack, total, rows = 0, [()], 0, 0
     found, incomplete, retained, reduced_constraints = None, False, None, None
     counts = [0] * (campaign.max_preemptions + 1)
@@ -32,6 +32,7 @@ def audit(report_path: Path):
                  "Journal application label differs")
             need(trial["workers"] == campaign.workers and trial["identity"]["workers"] == campaign.workers and
                  trial["application_name"] == campaign.program and same(trial["identity"]["arguments"], list(campaign.arguments)) and
+                 same(trial["identity"]["failure_exits"],list(campaign.failure_exits)) and
                  trial["runner_sha256"] == digest(dict(program=campaign.program, identity=trial["identity"])),
                  "Journal identity or declared worker/input scope differs")
             if identity is None:

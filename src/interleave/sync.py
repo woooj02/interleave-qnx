@@ -31,14 +31,15 @@ class SyncCampaign:
     max_seconds: float = 300
     trial_timeout: float = 10
     scenario: str = "mutex"
-    contract: str = "mutex-cycle-free"
+    contract: str = "worker-mutex-and-test-outcome"
     max_restarts: int = 0
     restart_placements: None = None
+    failure_exits: tuple[int, ...] = ()
 
     def __post_init__(self):
         if not isinstance(self.program, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", self.program):
             raise ValueError("Application must be an executable basename")
-        if self.scenario != "mutex" or self.contract != "mutex-cycle-free" or self.variant not in {"faulty", "fixed"}:
+        if self.scenario != "mutex" or self.contract != "worker-mutex-and-test-outcome" or self.variant not in {"faulty", "fixed"}:
             raise ValueError("Unsupported synchronization campaign")
         if type(self.max_restarts) is not int or self.max_restarts != 0 or self.restart_placements is not None:
             raise ValueError("This optional adapter does not inject process restarts")
@@ -50,15 +51,21 @@ class SyncCampaign:
         if not isinstance(self.arguments, (list, tuple)) or len(self.arguments) > 16 or any(not isinstance(s, str) or len(s.encode()) > 1024 or "\0" in s for s in self.arguments):
             raise ValueError("Invalid application arguments")
         object.__setattr__(self, "arguments", tuple(self.arguments))
+        if not isinstance(self.failure_exits, (list, tuple)) or len(self.failure_exits)>16 or any(type(v) is not int or not 1<=v<=125 for v in self.failure_exits) or len(set(self.failure_exits))!=len(self.failure_exits):
+            raise ValueError("Declared test failures must be distinct exit codes from 1 through 125")
+        object.__setattr__(self, "failure_exits", tuple(sorted(self.failure_exits)))
 
     @classmethod
     def from_dict(cls, value):
-        if not isinstance(value, dict) or value.get("schema_version") != 2 or type(value.get("schema_version")) is not int or set(value) - {"schema_version", "application", "variant", "bounds"}:
+        if not isinstance(value, dict) or value.get("schema_version") != 2 or type(value.get("schema_version")) is not int or set(value) - {"schema_version", "application", "variant", "bounds", "expectation"}:
             raise ValueError("Expected a schema_version 2 synchronization campaign")
         app, bounds = value.get("application"), value.get("bounds", {})
         if not isinstance(app, dict) or set(app) - {"program", "workers", "arguments"} or not isinstance(bounds, dict) or set(bounds) - {"max_preemptions", "max_grants", "max_trials", "max_seconds", "trial_timeout"}:
             raise ValueError("Unknown or malformed synchronization configuration")
-        return cls(**app, variant=value.get("variant", "faulty"), **bounds)
+        expectation = value.get("expectation", {})
+        if not isinstance(expectation, dict) or set(expectation)-{"failure_exits"}:
+            raise ValueError("Unknown test-outcome expectation")
+        return cls(**app, variant=value.get("variant", "faulty"), **expectation, **bounds)
 
 
 class SyncBackend:
@@ -86,21 +93,22 @@ class SyncBackend:
 
     def configuration(self, campaign):
         return dict(program=self.remote_dir + "/" + campaign.program, preload=self.remote_dir + "/libinterleave-mutex.so",
-                    workers=campaign.workers, arguments=list(campaign.arguments))
+                    workers=campaign.workers, arguments=list(campaign.arguments), failure_exits=list(campaign.failure_exits))
 
     def describe(self, campaign):
         if not self.service:
             self.service = Service(ssh_command(self.target) + [shlex.quote(self.remote_dir + "/interleave-mutex-runner") + " --serve"])
-        key = (campaign.program, campaign.workers, campaign.arguments)
+        key = (campaign.program, campaign.workers, campaign.arguments, campaign.failure_exits)
         expected = dict(application=hashlib.sha256((self.build_dir / campaign.program).read_bytes()).hexdigest(),
                         preload=hashlib.sha256((self.build_dir / "libinterleave-mutex.so").read_bytes()).hexdigest(),
                         coordinator=hashlib.sha256((self.build_dir / "interleave-mutex-runner").read_bytes()).hexdigest(),
-                        arguments=list(campaign.arguments), workers=campaign.workers)
+                        arguments=list(campaign.arguments), workers=campaign.workers, failure_exits=list(campaign.failure_exits))
         if key not in self.metadata:
             meta = self.service.request("describe", configuration=self.configuration(campaign))["metadata"]
             if (meta.get("system") != "QNX" or not meta.get("release", "").startswith("8.") or
                     meta.get("platform") != "qnx" or meta.get("control_transport") != "qnx-msgsend" or
-                    meta.get("receive_handle_bytes") != 8 or meta.get("mutex_owner_offset") != 4):
+                    meta.get("receive_handle_bytes") != 8 or meta.get("mutex_owner_offset") != 4 or
+                    meta.get("control_version") != 2 or meta.get("startup_policy") != "workers_after_main_join_v1"):
                 raise ValueError("Target is not the supported QNX 8 x86_64 adapter ABI")
             identity = meta["identity"]
             if identity != expected:
