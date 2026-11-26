@@ -138,9 +138,11 @@ def write_snapshot(data, evidence, output, controller="review.js"):
             destination = output / "evidence" / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(value)
-        (output / "index.html").write_text(html)
         (output / "audit.json").write_text(json.dumps(data["audit"], indent=2) + "\n")
         (output / "manifest.json").write_text(json.dumps({"schema_version": 1, "platform": data["platform"],
             "files": data["evidence_sha256"], "scope": "Matching recorded artifacts; no live target connection"}, indent=2) + "\n")
+        temporary=output/".index.html.tmp"
+        temporary.write_text(html)
+        temporary.replace(output/"index.html")
     return {"status": "review_ready", "platform": data["platform"], "evidence_files": len(evidence),
             "entry": "index.html", "network_required": False}

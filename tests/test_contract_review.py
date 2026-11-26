@@ -66,3 +66,16 @@ def test_contract_review_does_not_turn_missing_records_into_success(executions,t
     with pytest.raises(ValueError,match="consistent"):
         write_contract_review(executions/"before/report.json",source/"report.json",tmp_path/"out")
     assert not (tmp_path/"out").exists()
+
+
+def test_an_interrupted_export_never_leaves_a_ready_entry_page(executions,tmp_path,monkeypatch):
+    original=Path.write_text
+    def write(path,*args,**kwargs):
+        if path.name=="manifest.json":
+            raise OSError("Controlled export write failure")
+        return original(path,*args,**kwargs)
+    monkeypatch.setattr(Path,"write_text",write)
+    with pytest.raises(OSError,match="Controlled export"):
+        write_contract_review(executions/"before/report.json",executions/"after/report.json",tmp_path/"out")
+    assert not (tmp_path/"out/index.html").exists()
+    assert (tmp_path/"out/evidence/before/report.json").is_file()

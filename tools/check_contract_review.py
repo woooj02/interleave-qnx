@@ -72,6 +72,8 @@ def check(output):
                             page.screenshot(path=str(images/f"{name}-{stage}-{width}.png"),full_page=True)
                         checks.append(dict(case=name,stage=stage,width=width,passed=True))
                     page.locator('button.nav-item[data-stage="failure"]').click()
+                    page.get_by_role("button",name="Inspect the failing order ↘",exact=True).click()
+                    assert page.locator('#trace-wrap').evaluate('(element) => element === document.activeElement')
                     assert page.evaluate("""() => {
                       const row=document.querySelector('.trace-wrap tr.selected'),pane=document.querySelector('.trace-wrap');
                       const a=row.getBoundingClientRect(),b=pane.getBoundingClientRect();return a.top<b.bottom&&a.bottom>b.top;
@@ -84,7 +86,7 @@ def check(output):
                     page.keyboard.press("Escape")
                     assert page.locator('#scope-panel').is_hidden()
                     page.locator('button.nav-item[data-stage="failure"]').focus()
-                    page.keyboard.press("ArrowRight")
+                    page.keyboard.press("ArrowRight" if width<=720 else "ArrowDown")
                     assert page.locator('button.nav-item[data-stage="search"]').get_attribute("aria-selected")=="true"
                     assert not errors,errors
                     page.close()
