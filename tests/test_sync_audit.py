@@ -91,10 +91,12 @@ def test_report_explains_the_native_outcome_and_keeps_test_output_inert(tmp_path
     rendered = output.read_text()
     assert "QNX rejected the request with EDEADLK" in rendered
     assert "The lock dependency" in rendered and "Worker 0" in rendered
+    assert 'class="status fail"' in rendered
     assert '<script>window.injected' not in rendered and '&lt;script&gt;' in rendered
     report.update(status="inconclusive", failure=None, sample_passing_trial=clean())
     page(output, report)
     assert "did not complete the declared search" in output.read_text()
+    assert 'class="status pending"' in output.read_text()
     assert "observed workers completed" not in output.read_text()
 
 

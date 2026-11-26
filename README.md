@@ -100,6 +100,13 @@ needed; no superiority over stress testing is claimed.
 
 ## Reference
 
+| QNX role | API | Source |
+| --- | --- | --- |
+| Pause and release workers | `MsgSend` / `MsgReceive` / `MsgReply` | [Checkpoint transport](native/qnx/checkpoint.c) |
+| Retain state across replacement | `shm_open` / `mmap`, process restart | [Shared state](native/process/state.hpp), [runner](native/process/runner.cpp) |
+| Check a live connection | `ConnectServerInfo` | [Kernel observer](native/process/coid_observer.hpp) |
+| Confirm mutex waits | `devctl(DCMD_PROC_TIDSTATUS)` | [Optional adapter](native/mutex/runner.cpp) |
+
 Run `python -m pip install -e . pytest`, then `python -m pytest -q` from a fresh
 clone. The suite fetches pinned dependencies and builds its host examples with
 one compiler job before testing. It does not install or launch QNX.

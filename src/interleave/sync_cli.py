@@ -30,6 +30,7 @@ def page(path, value, data_name="report.json"):
     count = value.get("total_trials", value.get("attempted_runs", 0))
     bound = value.get("bound", value.get("bounds", {}).get("max_preemptions", "—"))
     rate = value.get("reproduction_rate", "Not measured in this report")
+    tone = "pass" if status in {"clean_within_bounds", "reproduced"} else "fail" if status == "failure" else "pending"
     failure = value.get("failure") or {}
     reduction = value.get("reduction") or {}
     trial = reduction.get("trial") or failure.get("trial") or value.get("inconclusive_trial") or value.get("sample_passing_trial") or {}
@@ -67,7 +68,8 @@ def page(path, value, data_name="report.json"):
     switch_text = f"k={bound} permits at most {bound} forced {'switch' if bound==1 else 'switches'} away from a worker that can continue." if isinstance(bound,int) else "The witness retains the recorded switch bound."
     path.write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interleave · Synchronization</title>
 <style>body{{margin:0;background:#101311;color:#e7ece4;font:16px system-ui;line-height:1.6}}main{{max-width:1000px;margin:auto;padding:40px 24px}}h1{{font-size:clamp(28px,5vw,54px);line-height:1.1}}small,p{{color:#b2c4b6}}strong{{color:#e7ece4}}.status{{border-left:4px solid #c2ef86;padding:16px;background:#1b251e}}section,details{{margin:28px 0}}pre{{padding:20px;background:#19201b;overflow:auto;font-size:13px;line-height:1.5}}summary{{cursor:pointer;padding:16px 0}}a{{color:#c2ef86}}table{{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}}td,th{{padding:10px;border-bottom:1px solid #344138}}.scroll{{overflow:auto}}.metrics{{display:flex;flex-wrap:wrap;gap:28px}}.metrics strong{{display:block;font-size:28px}}</style>
-<main><small>INTERLEAVE · QNX 8 · SYNCHRONIZATION TEST</small><h1>{escape(title)}</h1><p class="status">{escape(explanation)}</p><p>{escape(normal)}</p>
+<style>.status.fail{{border-color:#ef968f;background:#321e1c}}.status.pending{{border-color:#efc877;background:#30291a}}</style>
+<main><small>INTERLEAVE · QNX 8 · SYNCHRONIZATION TEST</small><h1>{escape(title)}</h1><p class="status {tone}">{escape(explanation)}</p><p>{escape(normal)}</p>
 <div class="metrics"><div><small>Search or replay attempts</small><strong>{count}</strong></div><div><small>Switch bound</small><strong>{escape(bound)}</strong></div><div><small>Observed replay</small><strong>{escape(rate)}</strong></div></div><p>{escape(switch_text)}</p>
 {cycle_view}{reduced}{output}{trace_view}
 <p><a href="{html.escape(data_name, quote=True)}">Machine-readable report</a> · <a href="trials.jsonl">Full trial journal</a></p><details><summary>Technical details and execution scope</summary><p>Coverage is limited to declared workers and intercepted private mutex operations. A successful bounded result applies to that scope. Test exit-code replay checks the same declared code; it does not infer the assertion's cause.</p><pre>{escape(json.dumps(value, indent=2))}</pre></details></main></html>''')
