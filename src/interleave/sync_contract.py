@@ -35,7 +35,7 @@ class Transcript:
         need(isinstance(self.failure_exits, list) and len(self.failure_exits) <= 16 and
              all(type(code) is int and 1 <= code <= 125 for code in self.failure_exits) and
              self.failure_exits == sorted(set(self.failure_exits)), "Invalid declared test exits")
-        self.actors = [dict(tid=None, sequence=0, occurrence=0, pending=None, done=False) for _ in range(self.count)]
+        self.actors = [dict(tid=None, sequence=0, occurrence=0, cpp_calls=0, pending=None, done=False) for _ in range(self.count)]
         self.objects, self.next_resource = {}, 0
         self.grants, self.previous, self.preemptions = [], None, 0
         self.executing = None
@@ -91,20 +91,20 @@ class Transcript:
         return []
 
     def consume(self, f):
-        fields = {"kind", "actor", "tid", "sequence", "occurrence", "operation", "address", "mutex_kind", "initial_owner", "result"}
+        fields = {"kind", "actor", "tid", "sequence", "occurrence", "operation", "address", "mutex_kind", "initial_owner", "result", "origin", "cpp_calls"}
         need(isinstance(f, dict) and set(f) == fields, "Invalid transcript fields")
         need(all(type(f[k]) is int for k in fields - {"kind", "operation"}), "Noninteger native event field")
-        need(all(0 <= f[k] < 2**64 for k in ["tid", "sequence", "occurrence", "address"]) and
+        need(all(0 <= f[k] < 2**64 for k in ["tid", "sequence", "occurrence", "address", "cpp_calls"]) and f["origin"] in {0,1} and
              all(0 <= f[k] < 2**32 for k in ["actor", "mutex_kind", "initial_owner"]) and -2**31 <= f["result"] < 2**31,
              "Native event exceeds wire field width")
         kind, actor = f["kind"], f["actor"]
         need(kind in {"hello", "main_ready", "main_release", "start", "request", "grant", "ack", "done", "diagnostic_release", "diagnostic_ack"}, "Unknown transcript event")
         if kind == "hello":
-            need(not self.hello and actor == 0xffffffff and f["tid"] == 1 and f["sequence"] == 0, "Invalid hello")
+            need(not self.hello and actor == 0xffffffff and f["tid"] == 1 and f["sequence"] == 0 and not f["origin"] and not f["cpp_calls"], "Invalid hello")
             self.hello = True
             return
         if kind in {"main_ready", "main_release"}:
-            need(self.hello and actor==0xffffffff and f["tid"]==1 and f["sequence"]==1 and f["occurrence"]==0, "Invalid main boundary")
+            need(self.hello and actor==0xffffffff and f["tid"]==1 and f["sequence"]==1 and f["occurrence"]==0 and not f["origin"] and not f["cpp_calls"], "Invalid main boundary")
             if kind=="main_ready":
                 need(self.main_ready is None, "Repeated main boundary")
                 self.main_ready=f
@@ -121,11 +121,13 @@ class Transcript:
         if kind == "start":
             need(a["tid"] is None and f["occurrence"] == 0 and f["tid"] not in [x["tid"] for x in self.actors], "Reused actor incarnation")
             need(type(f["tid"]) is int and 1 < f["tid"] < 4096, "Unsupported TID")
+            need(not f["origin"] and not f["cpp_calls"], "Invalid initial C++ coverage")
             a["tid"] = f["tid"]
             return
         need(a["tid"] == f["tid"] and not a["done"], "Inactive actor")
+        need(f["cpp_calls"]==a["cpp_calls"]+(f["origin"] if kind=="request" else 0), "C++ API coverage mismatch")
         if kind == "done":
-            need(not a["pending"] and self.executing is None and f["occurrence"] == a["occurrence"], "Invalid completion")
+            need(not a["pending"] and self.executing is None and f["occurrence"] == a["occurrence"] and not f["origin"], "Invalid completion")
             need(all(m["owner"] != actor for m in self.objects.values()), "Actor completed owning a mutex")
             a["done"] = True
             return
@@ -133,6 +135,8 @@ class Transcript:
         if kind == "request":
             need(not a["pending"] and self.executing is None and f["occurrence"] == a["occurrence"] + 1, "Invalid request")
             need(type(f["mutex_kind"]) is int and f["mutex_kind"] in {0, 1, 2}, "Unsupported mutex kind")
+            need(not f["origin"] or f["operation"] in {"lock","try","unlock"}, "Invalid C++ operation")
+            a["cpp_calls"]=f["cpp_calls"]
             a["occurrence"] += 1
             a["pending"] = f
             return
@@ -140,7 +144,7 @@ class Transcript:
         if kind == "ack":
             need(self.executing is not None and self.executing[0] == actor, "Ack without grant")
             request = self.executing[1]
-        need(request is not None and all(request[k] == f[k] for k in ["address", "operation", "occurrence"]), "Request identity mismatch")
+        need(request is not None and all(request[k] == f[k] for k in ["address", "operation", "occurrence", "origin"]), "Request identity mismatch")
         if kind in {"grant", "diagnostic_release"}:
             need(same(f, dict(request, kind=kind)), "Grant identity changed")
             self.settle()
@@ -162,7 +166,7 @@ class Transcript:
             self.preemptions += int(was_enabled and actor != self.previous)
             self.previous = actor
             self.grants.append(dict(actor=actor, choices=choices, enabled=enabled, preemptions=self.preemptions,
-                                    occurrence=f["occurrence"], operation=f["operation"], resource=self.objects[f["address"]]["resource"]))
+                                    occurrence=f["occurrence"], operation=f["operation"], resource=self.objects[f["address"]]["resource"], origin=f["origin"]))
             self.executing = actor, request
             a["pending"] = None
             return
@@ -246,7 +250,7 @@ def check(trial, bound=None, constraints=None):
     need(type(trial.get("schema_version")) is int and trial["schema_version"] == 1 and trial.get("scenario") == "mutex" and trial.get("platform") == "qnx" and
          trial.get("completion_policy") == POLICY and trial.get("mutex_owner_offset") == 4 and
          trial.get("startup_policy")=="workers_after_main_join_v1" and
-         trial.get("interception_scope")=="application_objects_excluding_static_runtime_v1", "Unsupported native adapter identity")
+         trial.get("interception_scope")=="executable_cpp_api_and_observed_mutex_v1", "Unsupported native adapter identity")
     bound = trial["bound"] if bound is None else bound
     need(type(bound) is int and 0 <= bound <= 2 and isinstance(trial["events"], list), "Invalid bound or event stream")
     model = Transcript(trial, bound, constraints)

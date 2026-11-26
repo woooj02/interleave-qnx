@@ -108,8 +108,8 @@ class SyncBackend:
             if (meta.get("system") != "QNX" or not meta.get("release", "").startswith("8.") or
                     meta.get("platform") != "qnx" or meta.get("control_transport") != "qnx-msgsend" or
                     meta.get("receive_handle_bytes") != 8 or meta.get("mutex_owner_offset") != 4 or
-                    meta.get("control_version") != 4 or meta.get("startup_policy") != "workers_after_main_join_v1" or
-                    meta.get("interception_scope") != "application_objects_excluding_static_runtime_v1"):
+                    meta.get("control_version") != 5 or meta.get("startup_policy") != "workers_after_main_join_v1" or
+                    meta.get("interception_scope") != "executable_cpp_api_and_observed_mutex_v1"):
                 raise ValueError("Target is not the supported QNX 8 x86_64 adapter ABI")
             identity = meta["identity"]
             if identity != expected:

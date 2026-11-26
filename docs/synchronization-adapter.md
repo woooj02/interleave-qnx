@@ -63,16 +63,19 @@ the previous enabled actor, otherwise the lowest actor ID.
 
 ## Contract and scope
 
-Scheduling points include executable-code calls and QNX C++ runtime calls on
-mutex objects outside the runtime's static data. This includes ordinary C++
-mutexes on the application's stack and heap. Subsequent calls on an observed
-mutex stay controlled. Private static runtime locks run normally. The immutable
-ELF caller/storage map is captured before workers start; hook paths do not call
-the loader. Unrecognized direct shared-library callers are rejected unless the
-mutex is already observed. Link the component into the executable for this
-version. Application condition waits remain unsupported behind C++ wrappers.
-Runtime-only wait diagnostics name the calling module and offset in the saved
-test diagnostics.
+Scheduling points include executable-code pthread calls and public libc++
+`std::mutex` / `std::recursive_mutex` calls made by the executable. The C++
+bridge forwards the original implementation and tags its native handle; it
+does not infer ownership from the object's memory region. A counter checks
+that each selected C++ API entry has a matching native operation request.
+Missing forwarding is inconclusive. Caller scope is restored on exceptions.
+
+Subsequent calls on an observed mutex stay controlled. Private runtime locks
+run normally. The immutable ELF caller map is captured before workers start.
+Unrecognized direct library callers are rejected unless their mutex is already
+observed. Link the component into the executable for this version. Application
+condition waits remain unsupported behind C++ wrappers. Runtime-only wait
+diagnostics name the calling module and offset in the saved diagnostics.
 
 The contract rejects cyclic acquisition attempts on observed private mutexes.
 An optional `expectation.failure_exits` list reuses an ordinary test's exit-code

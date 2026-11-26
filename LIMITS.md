@@ -39,12 +39,13 @@ setup and postconditions, startup races, and main/worker interaction are outside
 the search. Intercepted condition waits, timed waits, barriers, blocking rwlocks,
 semaphores, and unsupported process/thread lifecycle operations are inconclusive.
 
-The scheduling scope includes executable-code calls, C++ runtime calls on
-objects outside static runtime data, and subsequent calls on observed mutexes.
-Private static QNX runtime locks are excluded. Unrecognized direct library
-callers are rejected unless their mutex is already observed. The immutable ELF
-caller/storage map is built before worker execution. Application waits remain
-unsupported even behind a C++ wrapper.
+The scheduling scope includes executable pthread calls, the executable's public
+libc++ mutex calls, and subsequent calls on observed mutexes. Private runtime
+locks are excluded. The C++ API entry count must match native requests; a
+missing operation is inconclusive. Unrecognized direct library callers are
+rejected unless their mutex is already observed. The immutable ELF caller map
+is built before workers start. Application waits remain unsupported behind C++
+wrappers.
 This is an execution projection; runtime initialization is not systematically
 enumerated, and replay rates remain observations.
 

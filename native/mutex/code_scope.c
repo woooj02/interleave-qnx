@@ -15,10 +15,9 @@
 typedef struct {
     uintptr_t low,high,base;
     int kind;
-    unsigned flags;
     char name[80];
 } segment;
-static segment segments[256];
+static segment segments[128];
 static unsigned count,application_segments;
 static int failed;
 
@@ -44,19 +43,18 @@ static int discover(INFO_CONST struct dl_phdr_info* info,size_t size,void* conte
     base=base?base+1:name;
     for(unsigned i=0;i<info->dlpi_phnum;++i) {
         const __typeof__(*info->dlpi_phdr)* header=&info->dlpi_phdr[i];
-        if(header->p_type!=PT_LOAD || !header->p_memsz)continue;
+        if(header->p_type!=PT_LOAD || !(header->p_flags&PF_X) || !header->p_memsz)continue;
         uintptr_t address=(uintptr_t)info->dlpi_addr,offset=(uintptr_t)header->p_vaddr;
-        if(count==256 || offset>UINTPTR_MAX-address || header->p_memsz>UINTPTR_MAX-(address+offset)) {
+        if(count==128 || offset>UINTPTR_MAX-address || header->p_memsz>UINTPTR_MAX-(address+offset)) {
             failed=1;return 1;
         }
         segment* entry=&segments[count++];
         entry->low=address+offset;entry->high=entry->low+(uintptr_t)header->p_memsz;entry->base=address;
-        entry->flags=header->p_flags;
         entry->kind=application?IM_SCOPE_APPLICATION:runtime(base)?IM_SCOPE_RUNTIME:IM_SCOPE_UNKNOWN;
         const char* label=application?"<executable>":base;
         size_t length=strlen(label);if(length>=sizeof(entry->name))length=sizeof(entry->name)-1;
         memcpy(entry->name,label,length);entry->name[length]=0;
-        if(application && (entry->flags&PF_X))++application_segments;
+        if(application)++application_segments;
     }
     return 0;
 }
@@ -67,19 +65,9 @@ int im_scope_initialize(const char* executable) {
 }
 static const segment* find(const void* caller) {
     uintptr_t address=(uintptr_t)caller;
-    for(unsigned i=0;i<count;++i)if((segments[i].flags&PF_X) && address>=segments[i].low && address<segments[i].high)return &segments[i];
+    for(unsigned i=0;i<count;++i)if(address>=segments[i].low && address<segments[i].high)return &segments[i];
     return NULL;
 }
 int im_scope_kind(const void* caller) {const segment* s=find(caller);return s?s->kind:IM_SCOPE_UNKNOWN;}
 const char* im_scope_name(const void* caller) {const segment* s=find(caller);return s?s->name:"<unmapped>";}
 uintptr_t im_scope_offset(const void* caller) {const segment* s=find(caller);return (uintptr_t)caller-(s?s->base:0);}
-int im_scope_runtime_storage(const void* object,size_t size) {
-    uintptr_t address=(uintptr_t)object;
-    if(!size)return 0;
-    for(unsigned i=0;i<count;++i) {
-        const segment* s=&segments[i];
-        if(s->kind==IM_SCOPE_RUNTIME && (s->flags&PF_W) && address>=s->low &&
-           address<s->high && size<=s->high-address)return 1;
-    }
-    return 0;
-}

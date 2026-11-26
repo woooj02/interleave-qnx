@@ -15,20 +15,15 @@ def test_executable_runtime_and_unknown_library_are_distinct(tmp_path):
 #include <stdlib.h>
 #include <stdio.h>
 void other_application_library(void);
-static int application_data;
 void application(void){}
 int main(int n,char**v){
   if(im_scope_initialize(v[0]))return 2;
   printf("%d %d %d %d\\n",im_scope_kind(application),im_scope_kind(malloc),
     im_scope_kind(other_application_library),im_scope_kind(im_scope_initialize));
-  int stack=0;void* heap=malloc(16);
-  printf("%d %d %d %d\\n",im_scope_runtime_storage(stdout,sizeof(*stdout)),
-    im_scope_runtime_storage(&application_data,sizeof(application_data)),
-    im_scope_runtime_storage(&stack,sizeof(stack)),im_scope_runtime_storage(heap,16));
-  free(heap);return 0;
+  return 0;
 }''')
     executable = tmp_path / "probe"
     subprocess.run(["cc", "-I", str(source), str(probe), "-L", str(tmp_path), "-lunknown", "-lscope",
                     "-Wl,-rpath," + str(tmp_path), "-o", str(executable)], check=True, capture_output=True)
     result = subprocess.run([str(executable)], check=True, text=True, capture_output=True)
-    assert result.stdout.splitlines() == ["2 1 0 0", "1 0 0 0"]
+    assert result.stdout.strip() == "2 1 0 0"

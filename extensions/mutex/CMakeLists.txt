@@ -10,7 +10,9 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 get_filename_component(INTERLEAVE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 add_compile_definitions(_QNX_SOURCE)
-add_library(interleave-mutex SHARED "${INTERLEAVE_ROOT}/native/mutex/hook.c" "${INTERLEAVE_ROOT}/native/mutex/code_scope.c")
+add_library(interleave-mutex SHARED "${INTERLEAVE_ROOT}/native/mutex/hook.c" "${INTERLEAVE_ROOT}/native/mutex/code_scope.c" "${INTERLEAVE_ROOT}/native/mutex/cpp_bridge.cpp")
+add_executable(cpp-bridge-probe "${INTERLEAVE_ROOT}/examples/mutex/cpp_bridge_probe.cpp" "${INTERLEAVE_ROOT}/native/mutex/cpp_bridge.cpp")
+target_include_directories(cpp-bridge-probe PRIVATE "${INTERLEAVE_ROOT}/native/mutex")
 add_executable(interleave-mutex-runner "${INTERLEAVE_ROOT}/native/mutex/runner.cpp" "${INTERLEAVE_ROOT}/native/mutex/fingerprint.cpp")
 # Keep debug-friendly control code, but do not perform repeated file validation
 # with an unoptimized SHA implementation. The same bytes are still hashed.

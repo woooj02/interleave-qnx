@@ -19,7 +19,7 @@ class Synthetic:
                           identity=dict(application="1"*64, preload="2"*64, coordinator="3"*64, workers=workers, arguments=[], failure_exits=[]),
                           workers=workers, bound=bound, mutex_owner_offset=4,
                           events=[], decisions=[], confirmations=[], classification="", observations={}, observed_acquisitions=0,
-                          startup_policy="workers_after_main_join_v1", interception_scope="application_objects_excluding_static_runtime_v1")
+                          startup_policy="workers_after_main_join_v1", interception_scope="executable_cpp_api_and_observed_mutex_v1")
         self.value["application_name"] = "synthetic"
         self.value["runner_sha256"] = digest(dict(program="synthetic", identity=self.value["identity"]))
         self.event("hello", 0xffffffff, sequence=0, tid=1)
@@ -29,7 +29,7 @@ class Synthetic:
 
     def event(self, kind, actor, **fields):
         f = dict(kind=kind, actor=actor, tid=actor + 3, sequence=0, occurrence=0,
-                 operation="none", address=0, mutex_kind=0, initial_owner=0, result=0)
+                 operation="none", address=0, mutex_kind=0, initial_owner=0, result=0, origin=0, cpp_calls=0)
         if actor != 0xffffffff:
             f.update(sequence=self.sequences[actor], occurrence=self.occurrences[actor])
             self.sequences[actor] += 1
@@ -47,7 +47,7 @@ class Synthetic:
             self.value["observed_acquisitions"] += 1
         self.value["events"].append(dict(f, kind="grant"))
         self.value["decisions"].append(dict(actor=actor, choices=choices, enabled=enabled, preemptions=preemptions,
-                                             occurrence=f["occurrence"], operation=f["operation"], resource=resource))
+                                             occurrence=f["occurrence"], operation=f["operation"], resource=resource, origin=f["origin"]))
         self.event("ack", actor, operation=f["operation"], address=f["address"], mutex_kind=0, result=result)
 
     def done(self, actor):
@@ -212,6 +212,25 @@ def test_main_cannot_be_released_before_the_worker_phase_completes():
         check(trial)
 
 
+def test_cpp_api_calls_must_all_have_matching_native_mutex_requests():
+    trial = clean()
+    calls = 0
+    for event in trial["events"]:
+        if event["actor"] != 0:
+            continue
+        if event["kind"] == "request":
+            calls += 1
+        event["cpp_calls"] = calls
+        event["origin"] = int(event["kind"] in {"request", "grant", "ack"})
+    for decision in trial["decisions"]:
+        decision["origin"] = 1
+    assert check(trial) == []
+    done = next(e for e in trial["events"] if e["kind"] == "done")
+    done["cpp_calls"] += 1
+    with pytest.raises(ValueError, match="C\\+\\+ API coverage"):
+        check(trial)
+
+
 @pytest.mark.parametrize("change", [dict(workers=True), dict(max_restarts=1), dict(max_preemptions=3), dict(program="../app"), dict(trial_timeout=float("nan")),
                                   dict(failure_exits=[True]), dict(failure_exits=[0]), dict(failure_exits=[170]), dict(failure_exits=[42,42])])
 def test_campaign_rejects_unsupported_scope(change):
@@ -234,7 +253,7 @@ def test_compound_identity_covers_worker_count_arguments_and_all_binaries(tmp_pa
                             arguments=config["arguments"], workers=config["workers"], failure_exits=config["failure_exits"])
             return dict(metadata=dict(identity=identity, system="QNX", release="8.0.0", machine="synthetic",
                                       platform="qnx", control_transport="qnx-msgsend", receive_handle_bytes=8, mutex_owner_offset=4,
-                                      control_version=4,startup_policy="workers_after_main_join_v1",interception_scope="application_objects_excluding_static_runtime_v1"))
+                                      control_version=5,startup_policy="workers_after_main_join_v1",interception_scope="executable_cpp_api_and_observed_mutex_v1"))
     backend = SyncBackend(tmp_path, "test", "/owned")
     backend.service = FakeService()
     values = {backend.fingerprint(c) for c in [SyncCampaign("app", 1), SyncCampaign("app", 2), SyncCampaign("app", 1, ("x",)),

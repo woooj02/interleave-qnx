@@ -91,7 +91,7 @@ static void remove_directory(const std::string& name,unsigned depth=0) {
     closedir(dir); rmdir(name.c_str());
 }
 struct Received { im_frame frame{}; rcvid_t handle=-1; };
-struct Actor { uint64_t tid=0,sequence=0,occurrence=0; bool started=false,done=false; std::optional<Received> pending,start_request; };
+struct Actor { uint64_t tid=0,sequence=0,occurrence=0,cpp_calls=0; bool started=false,done=false; std::optional<Received> pending,start_request; };
 struct Mutex { unsigned id=0,kind=0,depth=0; int owner=-1; uint64_t acquired=0; bool live=true; };
 
 class Trial {
@@ -106,7 +106,8 @@ class Trial {
     void trace(const char* kind,const im_frame& f) {
         events.push_back({{"kind",kind},{"actor",f.actor},{"tid",f.tid},{"sequence",f.sequence},
             {"occurrence",f.occurrence},{"operation",operation(f.operation)},{"address",f.address},
-            {"mutex_kind",f.mutex_kind},{"initial_owner",f.initial_owner},{"result",f.result}});
+            {"mutex_kind",f.mutex_kind},{"initial_owner",f.initial_owner},{"result",f.result},
+            {"origin",f.origin},{"cpp_calls",f.cpp_calls}});
     }
     Received receive(unsigned wait_ms=100) {
         require(!interrupted && Clock::now()<deadline,"trial_timeout_or_interrupted");
@@ -118,7 +119,7 @@ class Trial {
         require(r.handle>0,"receive_failed_or_pulse");
         require(size_t(info.msglen)==sizeof(im_frame) && size_t(info.srcmsglen)==sizeof(im_frame) &&
                 info.pid==child && uint64_t(info.tid)==r.frame.tid &&
-                r.frame.version==IM_VERSION && r.frame.nonce==nonce && !r.frame.reserved,"message_identity_mismatch");
+                r.frame.version==IM_VERSION && r.frame.nonce==nonce && r.frame.origin<=1,"message_identity_mismatch");
         return r;
     }
     void reply(const Received& r) {
@@ -129,29 +130,32 @@ class Trial {
         const auto& f=r.frame;
         if (f.kind==IM_UNSUPPORTED) {trace("unsupported",f); throw std::runtime_error("unsupported_api_or_main_activity_code_"+std::to_string(f.operation));}
         if (f.kind==IM_HELLO) {
-            require(!hello && f.actor==IM_MAIN && f.tid==1 && !f.sequence,"invalid_hello");
+            require(!hello && f.actor==IM_MAIN && f.tid==1 && !f.sequence && !f.origin && !f.cpp_calls,"invalid_hello");
             hello=true; trace("hello",f); reply(r); return;
         }
         if (f.kind==IM_MAIN_READY) {
-            require(hello && !main_ready && f.actor==IM_MAIN && f.tid==1 && f.sequence==1 && !f.occurrence,"invalid_main_ready");
+            require(hello && !main_ready && f.actor==IM_MAIN && f.tid==1 && f.sequence==1 && !f.occurrence && !f.origin && !f.cpp_calls,"invalid_main_ready");
             main_ready=r; trace("main_ready",f); activate(); return;
         }
         require(hello && f.actor<config.workers,"unregistered_actor");
         auto& actor=actors[f.actor];
         require(f.sequence==actor.sequence++,"actor_sequence_mismatch");
         if (f.kind==IM_START) {
-            require(!actor.started && !f.occurrence && !f.sequence,"invalid_start");
+            require(!actor.started && !f.occurrence && !f.sequence && !f.origin && !f.cpp_calls,"invalid_start");
             for (auto& a:actors) require(a.tid!=f.tid,"reused_actor_tid");
             actor.started=true; actor.tid=f.tid; actor.start_request=r; trace("start",f); activate(); return;
         }
         require(actor.started && !actor.done && actor.tid==f.tid && !actor.pending,"actor_state_mismatch");
+        require(f.cpp_calls==actor.cpp_calls+(f.kind==IM_REQUEST?f.origin:0),"cpp_api_coverage_mismatch");
         if (f.kind==IM_DONE) {
-            require(f.occurrence==actor.occurrence,"done_occurrence_mismatch");
+            require(f.occurrence==actor.occurrence && !f.origin,"done_occurrence_mismatch");
             for (auto& pair:mutexes) require(pair.second.owner!=int(f.actor),"worker_returned_owning_mutex");
             actor.done=true; trace("done",f); reply(r); return;
         }
         require(f.kind==IM_REQUEST && f.operation>=IM_LOCK && f.operation<=IM_DESTROY && f.address &&
                 f.mutex_kind<=2 && f.occurrence==++actor.occurrence,"invalid_request");
+        require(!f.origin || f.operation<=IM_UNLOCK,"invalid_cpp_operation");
+        actor.cpp_calls=f.cpp_calls;
         actor.pending=r; trace("request",f);
     }
     void activate() {
@@ -236,7 +240,8 @@ class Trial {
                 require(f.actor<config.workers && std::find(found_cycle.begin(),found_cycle.end(),f.actor)!=found_cycle.end(),"unexpected_diagnostic_sender");
                 auto& a=actors[f.actor]; auto& request=a.pending->frame;
                 require(f.kind==IM_ACK && f.tid==a.tid && f.sequence==a.sequence++ &&
-                        f.occurrence==request.occurrence && f.address==request.address && f.operation==IM_LOCK,"diagnostic_ack_mismatch");
+                        f.occurrence==request.occurrence && f.address==request.address && f.operation==IM_LOCK &&
+                        f.origin==request.origin && f.cpp_calls==a.cpp_calls,"diagnostic_ack_mismatch");
                 trace("diagnostic_ack",f);
                 require(found_cycle.size()==1 && f.result==EDEADLK && mutexes.at(f.address).owner==int(f.actor),"kernel_cycle_not_confirmed");
                 rejected.insert(f.actor); confirmations.push_back({{"actor",f.actor},{"native_error",f.result},{"is_EDEADLK",true}});
@@ -255,7 +260,8 @@ class Trial {
             if (r.frame.kind!=IM_ACK) {accept(r); continue;}
             auto& a=actors[actor]; auto& ack=r.frame;
             require(ack.actor==actor && ack.tid==a.tid && ack.sequence==a.sequence++ && ack.occurrence==f.occurrence &&
-                    ack.address==f.address && ack.operation==f.operation,"ack_identity_mismatch");
+                    ack.address==f.address && ack.operation==f.operation && ack.origin==f.origin &&
+                    ack.cpp_calls==a.cpp_calls,"ack_identity_mismatch");
             trace("ack",ack);
             int expected_result=(f.operation==IM_TRY && m.owner>=0 && !(m.owner==int(actor) && m.kind==0))?EBUSY:0;
             require(ack.result==expected_result,"unexpected_native_mutex_result");
@@ -326,7 +332,8 @@ public:
                 preemptions+=previous_enabled && previous!=int(actor);previous=int(actor);
                 auto& f=actors[actor].pending->frame;
                 decisions.push_back({{"actor",actor},{"choices",choices},{"enabled",runnable},{"preemptions",preemptions},
-                    {"occurrence",f.occurrence},{"operation",operation(f.operation)},{"resource",mutexes.at(f.address).id}});
+                    {"occurrence",f.occurrence},{"operation",operation(f.operation)},{"resource",mutexes.at(f.address).id},
+                    {"origin",f.origin}});
                 grant(actor);
             }
             require(constraints.empty() || constraints.rbegin()->first<decisions.size(),"unconsumed_constraints");

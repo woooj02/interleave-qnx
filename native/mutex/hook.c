@@ -23,7 +23,11 @@ static int (*real_create)(pthread_t*,const pthread_attr_t*,void*(*)(void*),void*
 static int (*real_join)(pthread_t,void**);
 /* Calling lazy compiler TLS allocation from a mutex hook can recursively enter
  * that hook. Fixed QNX TID slots avoid allocation and are process-local. */
-typedef struct { unsigned inside, active, retired, actor, notices; uint64_t sequence, occurrence; } slot;
+typedef struct {
+    unsigned inside, active, retired, actor, notices, cpp_origin;
+    uintptr_t cpp_mutex;
+    uint64_t sequence, occurrence, cpp_calls;
+} slot;
 static slot slots[4096];
 static _Atomic unsigned created, joined;
 static _Atomic unsigned search_active;
@@ -59,6 +63,8 @@ static void exchange(unsigned kind,unsigned operation,pthread_mutex_t* mutex,uns
     frame.actor=s->active?s->actor:IM_MAIN;
     frame.operation=operation; frame.nonce=nonce; frame.tid=(uint64_t)pthread_self();
     frame.sequence=s->sequence++; frame.occurrence=s->occurrence;
+    frame.cpp_calls=s->cpp_calls;
+    frame.origin=s->cpp_origin==IM_SCOPE_APPLICATION && mutex && s->cpp_mutex==(uintptr_t)mutex;
     frame.address=(uint64_t)(uintptr_t)mutex; frame.mutex_kind=type; frame.result=result;
     if (kind==IM_REQUEST && (operation<=IM_UNLOCK || operation==IM_DESTROY)) {
         unsigned flags=mutex->__u.__count;
@@ -109,16 +115,32 @@ static int monitored(const void* caller,pthread_mutex_t* mutex) {
     if (!configured || s->inside || s->retired) return 0;
     int kind=im_scope_kind(caller),known=observed(mutex,0);
     if (s->active) {
-        if(kind==IM_SCOPE_APPLICATION || known)return 1;
+        if(kind==IM_SCOPE_APPLICATION || known ||
+           (s->cpp_origin==IM_SCOPE_APPLICATION && s->cpp_mutex==(uintptr_t)mutex))return 1;
         if(kind!=IM_SCOPE_RUNTIME) {notice("unsupported caller",caller,1u<<31);unsupported(133);}
-        /* libc++'s public mutex methods live in the runtime, but operate on the
-         * application's stack/heap objects. Exclude only static runtime data. */
-        if(mutex && !im_scope_runtime_storage(mutex,sizeof(*mutex)))return 1;
         return 0;
     }
     /* libc starts a new thread before our bridge can mark it as an actor. */
     if ((uint64_t)pthread_self()==1 && atomic_load(&search_active) && (kind==IM_SCOPE_APPLICATION || known)) unsupported(100);
     return 0;
+}
+im_cpp_token im_cpp_enter(const void* caller,void* mutex) {
+    slot* s=current();im_cpp_token previous={s->cpp_origin,s->cpp_mutex};
+    if(!configured || s->inside || !s->active)return previous;
+    unsigned kind=im_scope_kind(caller);
+    if(kind==IM_SCOPE_UNKNOWN) {notice("unsupported C++ caller",caller,1u<<31);unsupported(133);}
+    s->cpp_origin=kind;s->cpp_mutex=(uintptr_t)mutex;
+    if(kind==IM_SCOPE_APPLICATION) {observed(mutex,1);++s->cpp_calls;}
+    return previous;
+}
+void im_cpp_leave(im_cpp_token previous) {
+    slot* s=current();s->cpp_origin=previous.origin;s->cpp_mutex=previous.mutex;
+}
+void* im_cpp_lookup(const char* symbol) {
+    slot* s=current();unsigned old=s->inside;s->inside=1;
+    void* result=dlsym(RTLD_NEXT,symbol);s->inside=old;
+    if(!result)_exit(171);
+    return result;
 }
 static void* parent_watch(void* ignored) {
     (void)ignored; current()->inside=1; current()->retired=1;
