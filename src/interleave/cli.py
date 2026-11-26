@@ -61,6 +61,8 @@ def main(argv=None) -> int:
     run.add_argument("campaign", type=Path)
     run.add_argument("--output", type=Path, required=True)
     run.add_argument("--progress", action="store_true", help="Show preparation and trial progress on stderr")
+    run.add_argument("--recovery-contract", type=Path, help="Use a declared recovery data contract as the live process-search oracle")
+    run.add_argument("--recovery-reference", type=Path, help="Matched observation window for flows declared isolated")
     replay = commands.add_parser("replay", help="Recheck a generated witness")
     replay.add_argument("witness", type=Path)
     replay.add_argument("--runs", type=int, default=20, help="Fresh replay attempts (default: 20)")
@@ -113,6 +115,10 @@ def main(argv=None) -> int:
             return campaign(args.report, args.contract, args.output, args.reference)
         if args.runners and args.command not in {"run", "replay", "benchmark", "compare-schedulers"}:
             raise ValueError("--runners applies only to process execution commands; use the application's own deployment workflow")
+        from .recovery_search import dispatch as dispatch_recovery
+        recovery_result = dispatch_recovery(args, requested_build, progress)
+        if recovery_result is not None:
+            return recovery_result
         from .entrypoints import dispatch_application
         application_result = dispatch_application(args, requested_build)
         if application_result is not None:

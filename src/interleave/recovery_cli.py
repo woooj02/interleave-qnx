@@ -35,13 +35,14 @@ def check(observations, contract, output, reference_path=None):
     return {"clean": 0, "violation": 1, "inconclusive": 2}[result["status"]]
 
 
-def native_window(trial, source):
+def process_window(trial, source):
     need(trial.get("scenario") == "gateway" and trial.get("status") == "complete" and
-         trial.get("platform") == "qnx" and trial.get("control_transport") == "qnx-msgsend" and
-         trial.get("target", {}).get("system") == "QNX" and
-         str(trial.get("target", {}).get("release", "")).startswith("8.") and
          str(trial.get("consumer_execution", "")).startswith("separate observer process"),
-         "This export requires a completed native QNX gateway trial with a separate consumer observer")
+         "A completed gateway process trial with a separate consumer observer is required")
+    native = (trial.get("platform") == "qnx" and trial.get("control_transport") == "qnx-msgsend" and
+              trial.get("target", {}).get("system") == "QNX" and str(trial["target"].get("release", "")).startswith("8."))
+    host = trial.get("platform") == "posix-process" and trial.get("control_transport") == "unix-seqpacket"
+    need(native or host, "Unsupported recovery observation transport/platform")
     data = trial["observations"]
     boundary = data["publisher_boundary"]
     session = boundary["gateway_session"]
@@ -53,10 +54,15 @@ def native_window(trial, source):
             dict(stream="samples", consumer="reader", session=session, source_instance=boundary["source_instance"],
                  watermark=boundary["sequence"])]),
         consumer=dict(complete=True, deliveries=[dict(**sample(r), consumer="reader", session=session) for r in selected]),
-        provenance=dict(kind="retained-qnx-native-trial", **source, target=trial["target"],
+        provenance=dict(kind="process-trial-observation", **source, platform=trial["platform"], target=trial["target"],
                         runner_sha256=trial["runner_sha256"], restart_count=trial["restarts"],
                         projection=dict(gateway_session=session, omitted_prior_session_deliveries=len(data["consumer_samples"])-len(selected)),
-                        scope="Final gateway session and its committed-sample ledger in a completed finite fixture. Stored native data; no new target execution."))
+                        scope="Final gateway session and its committed-sample ledger in a completed finite fixture. Conversion itself performs no target execution."))
+
+
+def native_window(trial, source):
+    need(trial.get("platform") == "qnx", "This export requires actual QNX process observations")
+    return process_window(trial, source)
 
 
 def native_campaign(report_path):
