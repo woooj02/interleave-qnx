@@ -42,8 +42,9 @@ semaphores, and unsupported process/thread lifecycle operations are inconclusive
 The scheduling scope includes executable pthread calls, the executable's public
 libc++ mutex calls, and subsequent calls on observed mutexes. Private runtime
 locks are excluded. The C++ API entry count must match native requests; a
-missing operation is inconclusive. Unrecognized direct library callers are
-rejected unless their mutex is already observed. The immutable ELF caller map
+missing operation is inconclusive. Unrecognized direct pthread library callers
+are rejected unless their mutex is already observed. Public C++ API calls from
+unrecognized libraries are rejected even on observed mutexes. The immutable ELF caller map
 is built before workers start. Application waits remain unsupported behind C++
 wrappers.
 This is an execution projection; runtime initialization is not systematically

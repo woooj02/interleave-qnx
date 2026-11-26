@@ -77,8 +77,9 @@ Missing forwarding is inconclusive. Caller scope is restored on exceptions.
 
 Subsequent calls on an observed mutex stay controlled. Private runtime locks
 run normally. The immutable ELF caller map is captured before workers start.
-Unrecognized direct library callers are rejected unless their mutex is already
-observed. Link the component into the executable for this version. Application
+Unrecognized direct pthread library callers are rejected unless their mutex is
+already observed. Public C++ API calls from unrecognized libraries are always
+inconclusive. Link the component into the executable for this version. Application
 condition waits remain unsupported behind C++ wrappers. Runtime-only wait
 diagnostics name the calling module and offset in the saved diagnostics.
 
