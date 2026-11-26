@@ -72,6 +72,14 @@ def main(argv=None) -> int:
     compare.add_argument("before", type=Path)
     compare.add_argument("after", type=Path)
     compare.add_argument("--output", type=Path, help="Save a self-contained before/after report")
+    verify = commands.add_parser("verify", help="Search, replay and check a candidate against one fixed recovery contract")
+    verify.add_argument("before", type=Path)
+    verify.add_argument("after", type=Path)
+    verify.add_argument("--recovery-contract", type=Path, required=True)
+    verify.add_argument("--recovery-reference", type=Path)
+    verify.add_argument("--runs", type=int, default=20)
+    verify.add_argument("--output", type=Path, required=True)
+    verify.add_argument("--progress", action="store_true")
     commands.add_parser("doctor", help="Check the local SDK, build tools, and QEMU without printing private paths")
     stage = commands.add_parser("deploy", help="Deploy verified QNX build outputs to a versioned directory")
     stage.add_argument("--program", action="append", help="Stage a separately built pthread application")
@@ -114,8 +122,11 @@ def main(argv=None) -> int:
             if args.command == "recovery-export":
                 return export(args.report, args.trial, args.output)
             return campaign(args.report, args.contract, args.output, args.reference)
-        if args.runners and args.command not in {"run", "replay", "benchmark", "compare-schedulers"}:
+        if args.runners and args.command not in {"run", "replay", "verify", "benchmark", "compare-schedulers"}:
             raise ValueError("--runners applies only to process execution commands; use the application's own deployment workflow")
+        if args.command == "verify":
+            from .verification import dispatch as dispatch_verification
+            return dispatch_verification(args, requested_build, progress)
         from .recovery_search import dispatch as dispatch_recovery
         recovery_result = dispatch_recovery(args, requested_build, progress)
         if recovery_result is not None:
