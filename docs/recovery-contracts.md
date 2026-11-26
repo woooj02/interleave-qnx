@@ -1,0 +1,120 @@
+# Recovery contracts
+
+A restarted service can deliver a buffered value correctly for a state reader
+and incorrectly for a receiver expecting only new events. A process-health
+check cannot decide which behavior the product requires. Interleave can check
+publisher and receiver observations against an explicit data contract, without
+an application-specific Python checker.
+
+This is separate from the frozen example contracts. It checks one finite
+observation window; it does not itself execute QNX or explore schedules.
+
+## Select the intended semantics
+
+| Semantics | Meaning |
+| --- | --- |
+| `fresh-events` | Deliver only versions above the publisher's session fence. Declare delivery and ordering requirements explicitly. |
+| `latest-state` | A retained value at the session fence is permitted. Coalescing and repeated reads are permitted, versions cannot decrease, and the final committed state must be observed. |
+| `buffered-events` | Resume from an explicitly supplied source-instance/sequence cursor. Retained events after that cursor may be required, rather than treated as stale. |
+
+For event streams, `delivery` is `at-most-once`, `at-least-once` or
+`exactly-once`; `ordering` is `in-order` or `any-order`. These are application
+requirements, not guarantees inferred from a middleware name. Do not change
+the chosen contract merely to make a failing execution pass.
+
+For example, a stream that requires every new event once and in order:
+
+```json
+{
+  "schema_version": 1,
+  "kind": "recovery-contract",
+  "flows": [{
+    "stream": "samples", "consumer": "reader",
+    "semantics": "fresh-events",
+    "delivery": "exactly-once", "ordering": "in-order"
+  }]
+}
+```
+
+## Supply independent observations
+
+The observation document has `schema_version: 1`,
+`kind: "recovery-observation"`, and two sections:
+
+- `publisher`: `complete`, `publications`, and `sessions`. Each publication
+  records `stream`, `source_instance`, `sequence`, and `value`. Each session
+  records `stream`, `consumer`, `session`, `source_instance`, and `watermark`.
+- `consumer`: `complete` and `deliveries`. Each delivery records `stream`,
+  `consumer`, `session`, `source_instance`, `sequence`, and the value actually
+  received.
+
+The publisher establishes the boundary; a gateway's claim about freshness is
+not the boundary oracle. A null exact watermark means before the first commit.
+Use source-instance IDs to distinguish a new producer from an old incarnation
+that reused its sequence numbers. Values are compared using type-preserving,
+canonical finite JSON; integers and booleans do not compare equal.
+
+Version 1 assesses one session per stream/consumer window. Capture all relevant
+retained candidates and publication commits in that window. `complete: true`
+means the observer covered the completed test window, including receiver drain
+after the input workload; it is not equivalent to a live PID or an idle pause.
+If an observer is incomplete, the tool can still identify an already-observed
+violation, but cannot issue a clean result. Unconfigured flows are inconclusive.
+Empty receiver traces cannot establish recovery progress.
+
+```sh
+interleave recovery-check runs/observations.json --contract contracts/live-events.json \
+  --output runs/recovery-result
+```
+
+The result is `recovery.json`: 0 = clean in the supplied window, 1 = observed
+contract violation, 2 = incomplete, ambiguous or invalid. Use a fresh output
+directory. Input documents remain unchanged.
+
+## Asynchronous registration and uncertain fences
+
+If registration has no observable single linearization point, replace a
+session's `watermark` with `"fence": {"lower": 9, "upper": 11}`. These are
+publisher-sequence bounds backed by observations. Do not derive them from
+unsynchronized wall clocks. A null lower bound permits the before-first cut;
+a null upper bound means no tighter bound than the completed publisher ledger.
+
+The checker asks whether every, some, or none of the declared fences explain
+the receiver history. Some consistent fences give an **inconclusive** result,
+not an automatically accepted boundary. A failure can also require combining
+two observations: delivering sequence 10 requires a fence before 10, while
+omitting required sequence 11 requires a fence at or after 11. No single fence
+can satisfy both. The report retains that two-fact contradiction.
+
+## Reuse native QNX observations
+
+```sh
+interleave recovery-export runs/qnx/gateway-faulty/report.json --trial failure \
+  --output runs/native-observation.json
+interleave recovery-check runs/native-observation.json --contract contracts/live-events.json \
+  --output runs/native-semantic-check
+```
+
+Export first audits the retained native campaign. Select `failure`, `reduced`,
+`passing`, or a positive search-trial number. The export projects the final
+gateway session, preserves input hashes and QNX target identity, and uses the
+publisher's committed-sample ledger and separate consumer observer. Earlier
+setup sessions are outside that projection. This analyzes stored QNX data;
+it is not a new target execution or proof that supplied records are authentic.
+
+## Problem evidence and prior art
+
+The [S-CORE subscription report](https://github.com/eclipse-score/communication/issues/1429)
+describes normal traffic working and retained samples arriving after startup
+or restart, while asking which first-subscription semantics are intended.
+The [registration discussion](https://github.com/eclipse-score/communication/issues/1488)
+also distinguishes weak asynchronous notification ordering from a synchronous
+registration guarantee. These reports motivate explicit contracts and evidence
+for a boundary; they are not discoveries made by this project.
+
+Semantic checking and event-based concurrency testing have established prior
+art, including [D3S](https://www.microsoft.com/en-us/research/wp-content/uploads/2008/02/d3s_nsdi08.pdf)
+and [IMUnit](https://mir.cs.illinois.edu/marinov/publications/JagannathETAL11IMUnit.pdf).
+The contribution here is a reusable recovery-contract workflow connected to
+QNX's native recovery observations, with explicit data semantics and uncertain
+publisher fences. It is not a claim to have invented semantic testing.

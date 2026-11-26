@@ -43,6 +43,14 @@ def main(argv=None) -> int:
     init.add_argument("--workers", type=int, required=True)
     init.add_argument("--failure-exit", type=int, action="append", default=[])
     init.add_argument("--output", type=Path, required=True)
+    recover = commands.add_parser("recovery-check", help="Check publisher/receiver observations against a declared recovery contract")
+    recover.add_argument("observations", type=Path)
+    recover.add_argument("--contract", type=Path, required=True)
+    recover.add_argument("--output", type=Path, required=True)
+    observe = commands.add_parser("recovery-export", help="Export a completed native gateway observation window for contract checks")
+    observe.add_argument("report", type=Path)
+    observe.add_argument("--trial", default="failure", help="failure, reduced, passing, or a search-trial number")
+    observe.add_argument("--output", type=Path, required=True)
     run = commands.add_parser("run", help="Search compiled scenario checkpoint orders")
     run.add_argument("campaign", type=Path)
     run.add_argument("--output", type=Path, required=True)
@@ -88,6 +96,12 @@ def main(argv=None) -> int:
     args.build_dir = requested_build or Path("build")
     backend = None
     try:
+        if args.command in {"recovery-check", "recovery-export"}:
+            if args.backend or args.target or args.remote_dir or args.runners or requested_build:
+                raise ValueError("Recovery observation commands analyze supplied records; omit build and target options")
+            from .recovery_cli import check, export
+            return (check(args.observations, args.contract, args.output) if args.command == "recovery-check" else
+                    export(args.report, args.trial, args.output))
         if args.runners and args.command not in {"run", "replay", "benchmark", "compare-schedulers"}:
             raise ValueError("--runners applies only to process execution commands; use the application's own deployment workflow")
         from .entrypoints import dispatch_application

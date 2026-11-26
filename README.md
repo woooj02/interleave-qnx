@@ -91,6 +91,12 @@ while keeping the final JSON on stdout.
 For explicit restart and application contracts, use the
 [native harness interface](docs/native-harness.md).
 
+For data behavior, [recovery contracts](docs/recovery-contracts.md) distinguish
+fresh events, retained latest state and buffered replay using publisher and
+receiver records. `interleave recovery-check` evaluates an ordinary observation
+window without a custom checker. Uncertain publisher fences remain explicitly
+inconclusive when the data cannot decide the result.
+
 ## Why QNX
 
 QNX isolates services so a failed service can restart while the system keeps
