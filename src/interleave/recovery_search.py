@@ -54,6 +54,8 @@ class Oracle:
             # example-specific freshness findings do not choose the new policy.
             violations(trial)
             window = process_window(trial, dict(origin="live-search"))
+            ledger=Window(window).publications
+            trial["publisher_inputs_sha256"]=digest(sorted((stream,source,seq,payload) for (stream,source,seq),payload in ledger.items()))
             result = assess(window, self.context["contract"], self.context["reference"])
             trial["recovery_assessment"] = result
             findings = [dict(**{k:v for k,v in row.items() if k != "rule"},
@@ -119,22 +121,26 @@ def audit(report_path):
         need(report.get("scenario") == "gateway" and report.get("platform") in {"qnx", "posix-process"}, "Unsupported recovery search platform/profile")
         value = report["recovery_context"]
         oracle = Oracle(value)
+        publisher_inputs=set()
 
         def validate(trial):
             candidate = deepcopy(trial)
             if trial.get("status") in {"recovery_inconclusive", "oracle_error"} and trial.get("execution_status") == "complete":
                 candidate["status"] = "complete"
-            for key in ("recovery_assessment", "execution_status", "oracle_error"):
+            for key in ("recovery_assessment", "execution_status", "oracle_error", "publisher_inputs_sha256"):
                 candidate.pop(key, None)
             findings = oracle(candidate)
-            for key in ("status", "recovery_assessment", "execution_status", "oracle_error"):
+            for key in ("status", "recovery_assessment", "execution_status", "oracle_error", "publisher_inputs_sha256"):
                 need(digest(candidate.get(key)) == digest(trial.get(key)), "Recorded live assessment differs from the pinned contract observations")
+            if candidate.get("publisher_inputs_sha256"):
+                publisher_inputs.add(candidate["publisher_inputs_sha256"])
             return findings
 
         cases.append(_campaign(files, report["scenario"], report["variant"], report["platform"],
                                artifact_prefix="", report_name=report_path.name, project_profile=False,
                                allow_incomplete=True, elapsed_seconds=report.get("elapsed_seconds"),
                                validator=validate, expected_checker=fingerprint()))
+        cases[-1]["publisher_inputs_sha256"]=sorted(publisher_inputs)
         if report.get("failure"):
             witness = files.json("witness.json")
             check_header(witness, "recovery-witness")
@@ -159,20 +165,31 @@ def compatible(before, after):
          "Recovery comparison requires identical policy, reference, scope, bounds, fault domain and execution platform")
 
 
+def matching_inputs(before_audit,after_audit):
+    left=before_audit["cases"][0].get("publisher_inputs_sha256",[])
+    right=after_audit["cases"][0].get("publisher_inputs_sha256",[])
+    need(len(left)==len(right)==1 and left==right,
+         "Repair comparison requires one matching publisher input ledger; changed or varying workloads are inconclusive")
+
+
 def compare(before_path, after_path, output=None):
     before, before_hash = document(before_path)
     after, after_hash = document(after_path)
+    audits=[]
     for path, data, expected in ((before_path, before, before_hash), (after_path, after, after_hash)):
         check_header(data, "recovery-search")
         checked = audit(path)
         need(checked["passed"], "Recovery comparison requires consistent search evidence: " + str(checked["issues"][:1]))
         need(checked["artifacts_sha256"].get(path.name) == expected, "Recovery report changed during comparison")
+        audits.append(checked)
     compatible(before, after)
+    matching_inputs(*audits)
     violation = before["status"] == "failure" and bool((before.get("failure") or {}).get("violations"))
     confirmed = violation and after["status"] == "clean_within_bounds"
     summary = dict(scenario=before["scenario"], platform=before["platform"], before=before["status"], after=after["status"],
                    baseline_contains_violation=violation, repair_confirmed_within_bounds=confirmed,
-                   recovery_context_sha256=before["recovery_context_sha256"], semantic_scope=SCOPE)
+                   recovery_context_sha256=before["recovery_context_sha256"], semantic_scope=SCOPE,
+                   publisher_inputs_sha256=audits[0]["cases"][0]["publisher_inputs_sha256"][0])
     if output:
         prepare_empty_directory(output)
         write_comparison(output, before, after, summary)

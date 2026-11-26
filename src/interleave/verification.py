@@ -71,6 +71,8 @@ def verify(before, candidate, backend, value, output, *, runs=20, progress):
                 return finish(2,"baseline_not_reproduced_in_every_requested_attempt")
             perform("candidate",lambda:run(candidate,backend,value,output/"candidate",progress))
             result=perform("compare",lambda:compare(output/"before/report.json",output/"candidate/report.json",output/"comparison"))
+            comparison=json.loads((output/"comparison/comparison.json").read_text())
+            state["publisher_inputs_sha256"]=comparison["publisher_inputs_sha256"];save()
             def review():
                 write_contract_review(output/"before/report.json",output/"candidate/report.json",output/"review")
                 return 0

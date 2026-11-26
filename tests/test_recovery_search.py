@@ -5,7 +5,7 @@ import shutil
 import pytest
 from interleave.engine import Campaign
 from interleave.process_backend import ProcessBackend
-from interleave.recovery_search import audit, compare, context, predicate, run
+from interleave.recovery_search import audit, compare, context, matching_inputs, predicate, run
 from test_recovery_semantics import observation, policy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,3 +119,12 @@ def test_inconsistent_records_cannot_supply_a_green_repair_gate(backend, tmp_pat
         with pytest.raises(ValueError, match="consistent search evidence"):
             compare(damaged/"report.json", clean, tmp_path/(change+"-comparison"))
         assert not (tmp_path/(change+"-comparison")).exists()
+
+
+def test_matching_contracts_do_not_make_changed_publisher_workloads_comparable():
+    def evidence(inputs):
+        return dict(cases=[dict(publisher_inputs_sha256=inputs)])
+    matching_inputs(evidence(['a']),evidence(['a']))
+    for inputs in ([],['b'],['a','b']):
+        with pytest.raises(ValueError,match="publisher input"):
+            matching_inputs(evidence(['a']),evidence(inputs))

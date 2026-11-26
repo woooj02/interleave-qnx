@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .evidence import _Files
 from .recovery import need
-from .recovery_search import audit, check_header, compatible
+from .recovery_search import audit, check_header, compatible, matching_inputs
 from .review import web_safe, write_snapshot
 
 
@@ -27,6 +27,7 @@ def write_contract_review(before_path: Path, candidate_path: Path, output: Path)
         reports[label], audits[label] = report, checked
     before, candidate = reports["before"], reports["candidate"]
     compatible(before, candidate)
+    matching_inputs(audits["before"],audits["candidate"])
     need(before.get("status") == "failure" and before.get("reduction"), "Contract walkthrough requires a discovered and reduced baseline failure")
     replay_raw = evidence.get("before/replay.json")
     replay = json.loads(replay_raw) if replay_raw else None
