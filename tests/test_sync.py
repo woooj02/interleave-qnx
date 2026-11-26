@@ -19,7 +19,7 @@ class Synthetic:
                           identity=dict(application="1"*64, preload="2"*64, coordinator="3"*64, workers=workers, arguments=[], failure_exits=[]),
                           workers=workers, bound=bound, mutex_owner_offset=4,
                           events=[], decisions=[], confirmations=[], classification="", observations={}, observed_acquisitions=0,
-                          startup_policy="workers_after_main_join_v1", interception_scope="executable_callers_or_observed_mutex_v1")
+                          startup_policy="workers_after_main_join_v1", interception_scope="application_objects_excluding_static_runtime_v1")
         self.value["application_name"] = "synthetic"
         self.value["runner_sha256"] = digest(dict(program="synthetic", identity=self.value["identity"]))
         self.event("hello", 0xffffffff, sequence=0, tid=1)
@@ -234,7 +234,7 @@ def test_compound_identity_covers_worker_count_arguments_and_all_binaries(tmp_pa
                             arguments=config["arguments"], workers=config["workers"], failure_exits=config["failure_exits"])
             return dict(metadata=dict(identity=identity, system="QNX", release="8.0.0", machine="synthetic",
                                       platform="qnx", control_transport="qnx-msgsend", receive_handle_bytes=8, mutex_owner_offset=4,
-                                      control_version=3,startup_policy="workers_after_main_join_v1",interception_scope="executable_callers_or_observed_mutex_v1"))
+                                      control_version=4,startup_policy="workers_after_main_join_v1",interception_scope="application_objects_excluding_static_runtime_v1"))
     backend = SyncBackend(tmp_path, "test", "/owned")
     backend.service = FakeService()
     values = {backend.fingerprint(c) for c in [SyncCampaign("app", 1), SyncCampaign("app", 2), SyncCampaign("app", 1, ("x",)),

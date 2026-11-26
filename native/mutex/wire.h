@@ -2,9 +2,9 @@
 #define INTERLEAVE_MUTEX_WIRE_H
 #include <stdint.h>
 
-#define IM_VERSION 3u
+#define IM_VERSION 4u
 #define IM_STARTUP_POLICY "workers_after_main_join_v1"
-#define IM_SCOPE_POLICY "executable_callers_or_observed_mutex_v1"
+#define IM_SCOPE_POLICY "application_objects_excluding_static_runtime_v1"
 #define IM_WORKERS 8u
 #define IM_MAIN UINT32_MAX
 enum im_kind { IM_HELLO=1, IM_START, IM_REQUEST, IM_ACK, IM_DONE, IM_UNSUPPORTED, IM_MAIN_READY };

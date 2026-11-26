@@ -111,6 +111,9 @@ static int monitored(const void* caller,pthread_mutex_t* mutex) {
     if (s->active) {
         if(kind==IM_SCOPE_APPLICATION || known)return 1;
         if(kind!=IM_SCOPE_RUNTIME) {notice("unsupported caller",caller,1u<<31);unsupported(133);}
+        /* libc++'s public mutex methods live in the runtime, but operate on the
+         * application's stack/heap objects. Exclude only static runtime data. */
+        if(mutex && !im_scope_runtime_storage(mutex,sizeof(*mutex)))return 1;
         return 0;
     }
     /* libc starts a new thread before our bridge can mark it as an actor. */
@@ -238,11 +241,11 @@ int name prototype { \
 UNSUPPORTED(pthread_cond_wait,(pthread_cond_t* c,pthread_mutex_t* m),(c,m),110,m)
 UNSUPPORTED(pthread_cond_timedwait,(pthread_cond_t* c,pthread_mutex_t* m,const struct timespec* t),(c,m,t),111,m)
 UNSUPPORTED(pthread_mutex_timedlock,(pthread_mutex_t* m,const struct timespec* t),(m,t),112,m)
-UNSUPPORTED(pthread_barrier_wait,(pthread_barrier_t* b),(b),113,NULL)
-UNSUPPORTED(pthread_rwlock_rdlock,(pthread_rwlock_t* r),(r),114,NULL)
-UNSUPPORTED(pthread_rwlock_wrlock,(pthread_rwlock_t* r),(r),115,NULL)
-UNSUPPORTED(sem_wait,(sem_t* s),(s),116,NULL)
-UNSUPPORTED(sem_timedwait,(sem_t* s,const struct timespec* t),(s,t),117,NULL)
+UNSUPPORTED(pthread_barrier_wait,(pthread_barrier_t* b),(b),113,(pthread_mutex_t*)b)
+UNSUPPORTED(pthread_rwlock_rdlock,(pthread_rwlock_t* r),(r),114,(pthread_mutex_t*)r)
+UNSUPPORTED(pthread_rwlock_wrlock,(pthread_rwlock_t* r),(r),115,(pthread_mutex_t*)r)
+UNSUPPORTED(sem_wait,(sem_t* s),(s),116,(pthread_mutex_t*)s)
+UNSUPPORTED(sem_timedwait,(sem_t* s,const struct timespec* t),(s,t),117,(pthread_mutex_t*)s)
 
 pid_t fork(void) {
     if (configured && !current()->inside) unsupported(120);
