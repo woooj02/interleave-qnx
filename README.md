@@ -97,6 +97,14 @@ receiver records. `interleave recovery-check` evaluates an ordinary observation
 window without a custom checker. Uncertain publisher fences remain explicitly
 inconclusive when the data cannot decide the result.
 
+The [Mosquitto experiment](examples/mqtt/README.md) runs an unchanged broker
+through restart and checks real client output. Retained delivery passes a
+latest-state contract but violates a fresh-event requirement; changing the
+receiver configuration then passes that same fresh-event contract. This is
+documented MQTT behavior exposing an application-integration mismatch, not a
+new broker bug. Its automated execution is Linux; QNX scheduling evidence is
+listed separately above.
+
 ## Why QNX
 
 QNX isolates services so a failed service can restart while the system keeps

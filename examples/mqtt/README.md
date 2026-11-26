@@ -17,6 +17,9 @@ The broker is bound to loopback on an automatically selected port. The script
 uses only its own child processes and temporary configuration, never a system
 broker or an existing client configuration. All children stop on exit. Use a
 new output directory; the script never overwrites an earlier experiment.
+The automated integration uses Ubuntu 24.04 and Mosquitto 2.0.18. Subscriber
+debug output runs through an owned local terminal so the SUBACK barrier is
+visible immediately rather than waiting for a buffered pipe to flush.
 
 ## What it decides
 
