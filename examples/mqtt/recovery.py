@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import pty
 import select
 import shutil
 import socket
@@ -34,8 +35,22 @@ def stop(process):
 
 
 @contextmanager
-def child(arguments, *, env=None):
-    process = subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0, env=env)
+def child(arguments, *, env=None, terminal=False):
+    # Subscriber debug lines are block-buffered on a pipe. A private terminal
+    # exposes SUBACK immediately, as in an interactive CLI, without timed sleeps.
+    master, slave = pty.openpty() if terminal else (None, None)
+    try:
+        process = subprocess.Popen(arguments, stdout=slave if terminal else subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, bufsize=0, env=env)
+    except BaseException:
+        if terminal:
+            os.close(master)
+        raise
+    finally:
+        if terminal:
+            os.close(slave)
+    if terminal:
+        process.stdout = os.fdopen(master, "rb", buffering=0)
     try:
         yield process
     finally:
@@ -52,7 +67,7 @@ class Lines:
         while time.monotonic() < deadline:
             if b"\n" in self.pending:
                 line, self.pending = self.pending.split(b"\n", 1)
-                text = line.decode("utf-8")
+                text = line.decode("utf-8").rstrip("\r")
                 self.recent = [*self.recent[-7:], text]
                 if accept(text):
                     return text
@@ -113,8 +128,8 @@ def exercise(output):
         with child(broker) as process:
             ready(process)
             # Debug SUBACK is a registration barrier, not an arbitrary startup sleep.
-            with child([executables["mosquitto_sub"], *common, "-d", "-C", "2", "-W", "10"], env=client_environment) as retained, \
-                 child([executables["mosquitto_sub"], *common, "-d", "-R", "-C", "1", "-W", "10"], env=client_environment) as fresh:
+            with child([executables["mosquitto_sub"], *common, "-d", "-C", "2", "-W", "10"], env=client_environment, terminal=True) as retained, \
+                 child([executables["mosquitto_sub"], *common, "-d", "-R", "-C", "1", "-W", "10"], env=client_environment, terminal=True) as fresh:
                 retained_lines, fresh_lines = Lines(retained), Lines(fresh)
                 retained_lines.until(lambda line: "received SUBACK" in line)
                 fresh_lines.until(lambda line: "received SUBACK" in line)
