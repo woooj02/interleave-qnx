@@ -36,6 +36,8 @@ one-vCPU guest, deploys the binaries, runs acceptance, and opens the review. It
 stops its guest on completion or failure. Use `--sdk-root /path/to/sdk` for an
 SDK outside `.cache/qnx800`, or `--no-open` for a terminal-only run. Each run
 needs a fresh output directory. Build and run diagnostics stay in that directory.
+The SDK build wrapper preserves an existing CMake configuration. New builds use
+Release; select another explicitly with `python tools/build_qnx.py --build-type Debug`.
 
 ## What to look for
 

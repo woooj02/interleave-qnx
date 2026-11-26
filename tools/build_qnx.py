@@ -14,6 +14,8 @@ def main():
     parser.add_argument("--sdk-root", type=Path)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build-qnx")
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--build-type", choices=["Debug", "Release", "RelWithDebInfo"],
+                        help="Change build configuration explicitly; otherwise preserve an existing cache (new builds use Release)")
     args = parser.parse_args()
     if not 1 <= args.jobs <= 64:
         raise ValueError("Invalid build parallelism")
@@ -35,8 +37,11 @@ def main():
         if script is not None:
             command = ["bash", "-c", 'set -e; . "$1"; shift; exec "$@"', "interleave-sdk", str(script), *command]
         subprocess.run(command, check=True, cwd=ROOT)
-    execute(["cmake", "-S", str(ROOT), "-B", str(args.build_dir),
-             "-DCMAKE_TOOLCHAIN_FILE=" + str(ROOT / "cmake/qnx-x86_64.cmake"), "-DCMAKE_BUILD_TYPE=Release"])
+    configure = ["cmake", "-S", str(ROOT), "-B", str(args.build_dir),
+                 "-DCMAKE_TOOLCHAIN_FILE=" + str(ROOT / "cmake/qnx-x86_64.cmake")]
+    if args.build_type or not (args.build_dir / "CMakeCache.txt").is_file():
+        configure.append("-DCMAKE_BUILD_TYPE=" + (args.build_type or "Release"))
+    execute(configure)
     execute(["cmake", "--build", str(args.build_dir), "--parallel", str(args.jobs)])
     return 0
 
