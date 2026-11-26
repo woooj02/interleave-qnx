@@ -22,6 +22,14 @@ def test_declared_contract_drives_live_search_and_exhaustive_repair(backend, tmp
     old = json.loads((tmp_path/"before/report.json").read_text())
     assert old["search_necessity_gate"] is True and old["failure"]["bound"] == 1
     assert old["kind"] == "recovery-search" and old["failure"]["trial"]["recovery_assessment"]["status"] == "violation"
+    reduction = old["reduction"]
+    assert reduction["after"]["constraints"] < reduction["before"]["constraints"]
+    assert reduction["after"]["restarts"] == 1 and reduction["fault_candidates_rechecked"] == 1
+    assert old["failure"]["violations"][0]["rule"] == reduction["failure_rule"]
+    journal = [json.loads(line) for line in (tmp_path/"before/trials.jsonl").read_text().splitlines()]
+    candidates = [row for row in journal if row["phase"].startswith("reduce_")]
+    assert len(candidates) == reduction["candidates_rechecked"]
+    assert all(not row["accepted"] or row["trial"]["recovery_assessment"]["status"] == "violation" for row in candidates)
     assert run(Campaign("gateway", "fixed"), backend, value, tmp_path/"after", lambda _: None) == 0
     fixed = json.loads((tmp_path/"after/report.json").read_text())
     assert fixed["total_trials"] == 45 and fixed["levels"][-1]["status"] == "complete"

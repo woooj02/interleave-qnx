@@ -9,7 +9,7 @@ import time
 
 from .artifacts import prepare_empty_directory, reserve_replay_output
 from .contracts import violations
-from .engine import Campaign, explore, replay_witness
+from .engine import Campaign, explore, reduce_failure, replay_witness
 from .recovery import Window, assess, digest, need, specifications
 from .recovery_cli import document, process_window
 from .report import write_report, write_replay_report
@@ -69,9 +69,11 @@ class Oracle:
 
 def make_witness(report):
     failure = report["failure"]
+    reduced = report.get("reduction")
     subject = {key: failure["violations"][0][key] for key in ("stream", "consumer", "contract_rule")}
-    return dict(schema_version=1, kind="recovery-witness", campaign=report["bounds"], bound=failure["bound"],
-                constraints=failure["constraints"], restart_at=failure["restart_at"], failure_rule=failure["violations"][0]["rule"],
+    return dict(schema_version=1, kind="recovery-witness", campaign=reduced["campaign"] if reduced else report["bounds"], bound=failure["bound"],
+                constraints=reduced["constraints"] if reduced else failure["constraints"],
+                restart_at=reduced["restart_at"] if reduced else failure["restart_at"], failure_rule=failure["violations"][0]["rule"],
                 failure_subject=subject, platform=report["platform"], completion_policy=report["completion_policy"],
                 runner_sha256=failure["trial"]["runner_sha256"], source_manifest=report["source_manifest"],
                 checker_sha256=report["checker_sha256"], recovery_context=report["recovery_context"],
@@ -120,6 +122,8 @@ def run(campaign, backend, value, output, progress):
             journal.flush()
             progress(event)
         result = explore(campaign, backend, record, oracle=oracle, checker_sha256=fingerprint())
+        if result["failure"]:
+            result["reduction"] = reduce_failure(campaign, backend, result["failure"], record, oracle=oracle)
     result.update(kind="recovery-search", recovery_context=oracle.context, recovery_context_sha256=digest(oracle.context),
                   trial_journal="trials.jsonl", elapsed_seconds=time.monotonic()-started,
                   semantic_scope="Live contract checks over the final session of each executed gateway process trial. No claim about omitted setup sessions or arbitrary uninstrumented services.")
@@ -127,7 +131,8 @@ def run(campaign, backend, value, output, progress):
         (output / "witness.json").write_text(json.dumps(make_witness(result), indent=2)+"\n")
     write_report(output, result)
     print(json.dumps(dict(status=result["status"], platform=result["platform"], trials=result["total_trials"],
-                          search_necessity_gate=result.get("search_necessity_gate"), scope=SCOPE)))
+                          search_necessity_gate=result.get("search_necessity_gate"), scope=SCOPE,
+                          reduction={key:result["reduction"][key] for key in ("before", "after", "minimality")} if result.get("reduction") else None)))
     return 1 if result["status"] == "failure" else 0 if result["status"] == "clean_within_bounds" else 2
 
 
