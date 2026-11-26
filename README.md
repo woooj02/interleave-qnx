@@ -100,6 +100,10 @@ needed; no superiority over stress testing is claimed.
 
 ## Reference
 
+Run `python -m pip install -e . pytest`, then `python -m pytest -q` from a fresh
+clone. The suite fetches pinned dependencies and builds its host examples with
+one compiler job before testing. It does not install or launch QNX.
+
 - [Execution limits and result meanings](LIMITS.md)
 - [Detailed build, run, audit, and QNX setup guide](docs/engineering-guide.md)
 - [Synchronization adapter](docs/synchronization-adapter.md)
