@@ -12,13 +12,13 @@ from .contracts import violations
 from .engine import Campaign, explore, reduce_failure, replay_witness
 from .recovery import Window, assess, digest, need, specifications
 from .recovery_cli import document, process_window
-from .report import write_report, write_replay_report
+from .report import write_report, write_replay_report, write_comparison
 
 SCOPE = "final-gateway-session-v1"
 
 
 def fingerprint():
-    names = ("recovery.py", "recovery_cli.py", "recovery_search.py", "engine.py", "contracts.py")
+    names = ("recovery.py", "recovery_cli.py", "recovery_search.py", "engine.py", "contracts.py", "evidence.py", "process_backend.py")
     return digest({name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in names})
 
 
@@ -110,6 +110,72 @@ def replay(witness, backend, runs, output, progress):
     return 0 if result["reproduced"] else 2
 
 
+def audit(report_path):
+    from .evidence import _Files, _campaign
+    files, issues, cases = _Files(report_path.parent), [], []
+    try:
+        report = files.json(report_path.name)
+        check_header(report, "recovery-search")
+        need(report.get("scenario") == "gateway" and report.get("platform") in {"qnx", "posix-process"}, "Unsupported recovery search platform/profile")
+        value = report["recovery_context"]
+        oracle = Oracle(value)
+
+        def validate(trial):
+            candidate = deepcopy(trial)
+            if trial.get("status") in {"recovery_inconclusive", "oracle_error"} and trial.get("execution_status") == "complete":
+                candidate["status"] = "complete"
+            for key in ("recovery_assessment", "execution_status", "oracle_error"):
+                candidate.pop(key, None)
+            findings = oracle(candidate)
+            for key in ("status", "recovery_assessment", "execution_status", "oracle_error"):
+                need(digest(candidate.get(key)) == digest(trial.get(key)), "Recorded live assessment differs from the pinned contract observations")
+            return findings
+
+        cases.append(_campaign(files, report["scenario"], report["variant"], report["platform"],
+                               artifact_prefix="", report_name=report_path.name, project_profile=False,
+                               allow_incomplete=True, elapsed_seconds=report.get("elapsed_seconds"),
+                               validator=validate, expected_checker=fingerprint()))
+        if report.get("failure"):
+            witness = files.json("witness.json")
+            check_header(witness, "recovery-witness")
+            need(digest(witness) == digest(make_witness(report)), "Witness differs from the recorded failure, reduction or contract")
+            if (files.root/"replay.json").exists():
+                replayed = files.json("replay.json")
+                check_header(replayed, "recovery-replay")
+                need(replayed["recovery_context_sha256"] == report["recovery_context_sha256"] and
+                     replayed.get("failure_subject") == witness["failure_subject"], "Replay changed the recovery context or receiver predicate")
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+        issues.append(dict(message=str(error)))
+    return dict(schema_version=1, mode="recovery-search", passed=not issues, issues=issues, cases=cases,
+                artifacts_sha256=files.hashes,
+                scope="Reconstructed search frontier, live data contracts, reduction and any colocated replay. Internal consistency, not record-origin authentication or new target execution.")
+
+
+def compare(before_path, after_path, output=None):
+    before, before_hash = document(before_path)
+    after, after_hash = document(after_path)
+    for path, data, expected in ((before_path, before, before_hash), (after_path, after, after_hash)):
+        check_header(data, "recovery-search")
+        checked = audit(path)
+        need(checked["passed"], "Recovery comparison requires consistent search evidence: " + str(checked["issues"][:1]))
+        need(checked["artifacts_sha256"].get(path.name) == expected, "Recovery report changed during comparison")
+    fields = ("platform", "scenario", "completion_policy", "checker_sha256", "recovery_context_sha256",
+              "fault_placement_domain", "target", "control_transport", "restart_kind", "consumer_execution")
+    need(all(before.get(k) == after.get(k) for k in fields) and
+         {k:v for k,v in before["bounds"].items() if k != "variant"} == {k:v for k,v in after["bounds"].items() if k != "variant"},
+         "Recovery comparison requires identical policy, reference, scope, bounds, fault domain and execution platform")
+    violation = before["status"] == "failure" and bool((before.get("failure") or {}).get("violations"))
+    confirmed = violation and after["status"] == "clean_within_bounds"
+    summary = dict(scenario=before["scenario"], platform=before["platform"], before=before["status"], after=after["status"],
+                   baseline_contains_violation=violation, repair_confirmed_within_bounds=confirmed,
+                   recovery_context_sha256=before["recovery_context_sha256"], semantic_scope=SCOPE)
+    if output:
+        prepare_empty_directory(output)
+        write_comparison(output, before, after, summary)
+    print(json.dumps(summary))
+    return 2 if not violation else 0 if confirmed else 1 if after["status"] == "failure" else 2
+
+
 def run(campaign, backend, value, output, progress):
     need(campaign.scenario == "gateway", "Live data contracts currently require the gateway process observation interface")
     need(backend.platform in {"qnx", "posix-process"}, "Live recovery contracts require a real process backend")
@@ -137,6 +203,28 @@ def run(campaign, backend, value, output, progress):
 
 
 def dispatch(args, requested_build, progress):
+    if args.command in {"audit", "compare"}:
+        path = args.acceptance if args.command == "audit" else args.before
+        if not path.is_file():
+            return None
+        data = document(path)[0]
+        is_recovery = isinstance(data, dict) and data.get("kind") == "recovery-search"
+        if args.command == "compare":
+            other = document(args.after)[0]
+            is_recovery |= isinstance(other, dict) and other.get("kind") == "recovery-search"
+        if not is_recovery:
+            return None
+        need(not args.backend and not args.target and not args.remote_dir and not args.runners and not requested_build,
+             "Recovery audit/compare check stored data; omit target/build options")
+        if args.command == "compare":
+            return compare(args.before, args.after, args.output)
+        result = audit(args.acceptance)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            with args.output.open("x") as stream:
+                stream.write(json.dumps(result, indent=2)+"\n")
+        print(json.dumps(result, indent=2))
+        return 0 if result["passed"] else 2
     witness = document(args.witness)[0] if args.command == "replay" else None
     if witness and isinstance(witness, dict) and witness.get("kind") == "recovery-witness":
         check_header(witness, "recovery-witness")  # Check context before preparing any target session.

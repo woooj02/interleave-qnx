@@ -100,7 +100,7 @@ def _constraints(value, file, max_grants, actors):
     return result
 
 
-def _trial(trial, report, campaign, bound, constraints, placement, file, fingerprint=None):
+def _trial(trial, report, campaign, bound, constraints, placement, file, fingerprint=None, *, validator=None):
     _require(isinstance(trial, dict), file, "Missing trial observations")
     _require(type(trial.get("schema_version")) is int and trial["schema_version"] == 1, file, "Unsupported trial schema")
     for field in ("platform", "scenario", "variant", "completion_policy", "source_manifest"):
@@ -116,7 +116,9 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
     _require(type(duration) in (int, float) and math.isfinite(duration) and duration >= 0,
              file, "Invalid trial duration")
     complete = trial.get("status") == "complete"
-    if complete:
+    executed = complete or (validator is not None and report.get("kind") == "recovery-search" and
+                           trial.get("status") in {"recovery_inconclusive", "oracle_error"} and trial.get("execution_status") == "complete")
+    if executed:
         _require(trial.get("trace_available", True) is True, file, "Complete trial has no execution trace")
         for field in ("target", "control_transport", "restart_kind"):
             _require(trial.get(field) == report.get(field), file, f"Trial {field} differs from its report")
@@ -157,7 +159,7 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
         if report["platform"] == "qnx":
             _require(_integer(decision.get("receive_handle"), 1, (1 << 63) - 1), file, "Invalid full-width receive handle")
         previous = actor
-    if complete:
+    if executed:
         _require(all(index < len(decisions) for index in constraints), file, "Complete trial did not execute every replay constraint")
         _require(trial.get("restart_at") == placement, file, "Trial fault placement differs from the manifest")
         _require(type(trial.get("restarts")) is int and trial["restarts"] == campaign.max_restarts,
@@ -165,7 +167,7 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
         faults = trial.get("fault_decisions", [] if legacy else None)
         if legacy:
             _require(report.get("restart_kind") == "modeled_fixture" and not faults, file, "Legacy model claims a physical restart")
-            return violations(trial), runner
+            return (validator or violations)(trial), runner
         _require(isinstance(faults, list) and len(faults) == trial["restarts"], file, "Fault action count differs from execution")
         for fault in faults:
             _require(fault.get("action") == "restart" and fault.get("placement_grant") == placement
@@ -176,20 +178,20 @@ def _trial(trial, report, campaign, bound, constraints, placement, file, fingerp
                      and fault.get("replacement_incarnation") == fault.get("retired_incarnation", -1) + 1,
                      file, "Restart lacks distinct process/incarnation identities")
     try:
-        issues = violations(trial)
+        issues = (validator or violations)(trial)
     except (ValueError, KeyError, TypeError, IndexError):
         raise EvidenceError(file, "Trial contract observations are incomplete or inconsistent") from None
     return issues, runner
 
 
 def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, report_name="report.json", project_profile=True,
-              allow_incomplete=False, elapsed_seconds=None):
+              allow_incomplete=False, elapsed_seconds=None, validator=None, expected_checker=None):
     artifact_prefix = f"{scenario}-{variant}/" if artifact_prefix is None else artifact_prefix
     name = artifact_prefix + report_name
     report = files.json(name)
     _require(report.get("scenario") == scenario and report.get("variant") == variant and report.get("platform") == platform,
              name, "Campaign identity differs from the acceptance bundle")
-    _require(report.get("checker_sha256") == checker_fingerprint(), name, "Contract checker differs from the current implementation")
+    _require(report.get("checker_sha256") == (expected_checker or checker_fingerprint()), name, "Contract checker differs from the current implementation")
     campaign = Campaign(**report["bounds"])
     _require(campaign.scenario == scenario and campaign.variant == variant, name, "Campaign bounds have a different identity")
     _require(report.get("completion_policy") == "continue_enabled_else_lowest_v1", name, "Unsupported completion policy")
@@ -240,7 +242,7 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
         prefix = tuple(constraints[i] for i in range(len(constraints)))
         _require(prefix in frontier, journal, "Search prefix is duplicated or was never reachable")
         frontier.remove(prefix)
-        issues, fingerprint = _trial(event["trial"], report, campaign, bound, constraints, placement, journal, fingerprint)
+        issues, fingerprint = _trial(event["trial"], report, campaign, bound, constraints, placement, journal, fingerprint, validator=validator)
         count += 1
         _require(event.get("trial_number") == count, journal, "Search trial numbering has a gap")
         level["trials"] += 1; scope["trials"] += 1
@@ -292,8 +294,8 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
         _require(report.get("search_necessity_gate") is (failure["bound"] > 0)
                  and (not project_profile or failure["bound"] in {1, 2}),
                  name, "Zero-preemption search necessity is not established")
-        _reduction(report, campaign, reductions, journal, fingerprint)
-        _replay(files, report, fingerprint, prefix=artifact_prefix, require_replay=project_profile)
+        _reduction(report, campaign, reductions, journal, fingerprint, validator=validator)
+        _replay(files, report, fingerprint, prefix=artifact_prefix, require_replay=project_profile, validator=validator)
     return {"case": f"{scenario}-{variant}", "search_trials": count, "reduction_trials": len(reductions),
             "complete_bounds": [l["preemption_bound"] for l in levels if l["status"] == "complete"],
             "runner_sha256": fingerprint, "bounds": report["bounds"], "target": report.get("target"),
@@ -301,7 +303,7 @@ def _campaign(files, scenario, variant, platform, *, artifact_prefix=None, repor
             "subject_status": report["status"]}
 
 
-def _reduction(report, campaign, events, file, fingerprint):
+def _reduction(report, campaign, events, file, fingerprint, *, validator=None):
     failure, reduction = report["failure"], report["reduction"]
     actors = 3 if campaign.scenario == "gateway" else 2
     constraints = _constraints(failure["constraints"], file, campaign.max_grants, actors)
@@ -323,7 +325,7 @@ def _reduction(report, campaign, events, file, fingerprint):
             current_campaign = Campaign(**{**campaign.__dict__, "max_restarts": 0, "restart_placements": None})
         _require(event["bound"] == failure["bound"], file, "Reduction changed the preemption bound")
         issues, _ = _trial(event["trial"], report, current_campaign, failure["bound"], candidate,
-                           event["restart_at"], file, fingerprint)
+                           event["restart_at"], file, fingerprint, validator=validator)
         accepted = event["trial"]["status"] == "complete" and wanted in {v["rule"] for v in issues}
         _require(type(event.get("accepted")) is bool and event["accepted"] == accepted,
                  file, "Reduction acceptance differs from the observed predicate")
@@ -340,7 +342,7 @@ def _reduction(report, campaign, events, file, fingerprint):
                  file, f"Reduction {field} differs from its rechecked evidence")
 
 
-def _replay(files, report, fingerprint, *, prefix, require_replay=True):
+def _replay(files, report, fingerprint, *, prefix, require_replay=True, validator=None):
     witness = files.json(prefix + "witness.json")
     reduction = report["reduction"]
     campaign = Campaign(**reduction["campaign"])
@@ -367,7 +369,7 @@ def _replay(files, report, fingerprint, *, prefix, require_replay=True):
     for index, attempt in enumerate(attempts, 1):
         _require(attempt.get("attempt") == index, name, "Replay attempt numbering has a gap")
         trial = attempt["trial"]
-        observed, _ = _trial(trial, report, campaign, witness["bound"], constraints, witness.get("restart_at"), name, fingerprint)
+        observed, _ = _trial(trial, report, campaign, witness["bound"], constraints, witness.get("restart_at"), name, fingerprint, validator=validator)
         complete = trial["status"] == "complete"
         same = complete and witness["failure_rule"] in {v["rule"] for v in observed}
         _require(type(attempt.get("reproduced")) is bool and attempt["reproduced"] == same

@@ -4,7 +4,7 @@ import json
 import pytest
 from interleave.engine import Campaign
 from interleave.process_backend import ProcessBackend
-from interleave.recovery_search import context, predicate, run
+from interleave.recovery_search import audit, compare, context, predicate, run
 from test_recovery_semantics import observation, policy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +50,7 @@ def test_uncertain_contract_result_stops_search_instead_of_becoming_a_pass(backe
     report = json.loads((tmp_path/"unknown/report.json").read_text())
     assert report["status"] == "inconclusive" and report["total_trials"] == 1
     assert report["inconclusive_trial"]["status"] == "recovery_inconclusive"
+    assert audit(tmp_path/"unknown/report.json")["passed"] is True
 
 
 def test_replay_predicate_distinguishes_the_same_rule_on_different_receivers():
@@ -68,6 +69,7 @@ def test_public_cli_replays_the_pinned_data_contract_twenty_times(tmp_path, caps
     assert main(common+["replay", str(witness_path)]) == 0
     replay = json.loads((output/"replay.json").read_text())
     assert replay["reproduction_rate"] == "20/20" and replay["kind"] == "recovery-replay"
+    assert audit(output/"report.json")["passed"] is True
     saved = (output/"replay.json").read_bytes()
     assert main(common+["replay", str(witness_path)]) == 2
     assert (output/"replay.json").read_bytes() == saved
@@ -76,3 +78,17 @@ def test_public_cli_replays_the_pinned_data_contract_twenty_times(tmp_path, caps
     witness_path.write_text(json.dumps(witness))
     assert main(common+["replay", str(witness_path), "--output", str(tmp_path/"changed")]) == 2
     assert not (tmp_path/"changed").exists()
+
+
+def test_repair_gate_requires_a_violation_and_the_same_complete_contract_scope(backend, tmp_path):
+    from interleave.cli import main
+    for name, variant, value in (("before", "faulty", context(policy())), ("after", "fixed", context(policy())),
+                                  ("other-policy", "fixed", context(policy("latest-state")))):
+        run(Campaign("gateway", variant), backend, value, tmp_path/name, lambda _: None)
+    before, after = tmp_path/"before/report.json", tmp_path/"after/report.json"
+    assert audit(before)["passed"] is True and audit(after)["passed"] is True
+    assert main(["compare", str(before), str(after), "--output", str(tmp_path/"comparison")]) == 0
+    assert json.loads((tmp_path/"comparison/comparison.json").read_text())["repair_confirmed_within_bounds"] is True
+    assert compare(after, after) == 2  # Two passing runs do not establish a repair.
+    assert main(["compare", str(before), str(tmp_path/"other-policy/report.json")]) == 2
+    assert main(["audit", str(before)]) == 0
