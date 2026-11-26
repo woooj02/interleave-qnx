@@ -47,3 +47,24 @@ def test_uncertain_contract_result_stops_search_instead_of_becoming_a_pass(backe
 def test_replay_predicate_distinguishes_the_same_rule_on_different_receivers():
     finding = dict(stream="samples", consumer="left", rule="payload_changed")
     assert predicate(finding) != predicate(dict(finding, consumer="right"))
+
+
+def test_public_cli_replays_the_pinned_data_contract_twenty_times(tmp_path, capsys):
+    from interleave.cli import main
+    contract = tmp_path/"contract.json"
+    contract.write_text(json.dumps(policy()))
+    common = ["--build-dir", str(ROOT/"build"), "--backend", "process"]
+    output = tmp_path/"found"
+    assert main(common+["run", str(ROOT/"campaigns/gateway_faulty.yaml"), "--recovery-contract", str(contract), "--output", str(output)]) == 1
+    witness_path = output/"witness.json"
+    assert main(common+["replay", str(witness_path)]) == 0
+    replay = json.loads((output/"replay.json").read_text())
+    assert replay["reproduction_rate"] == "20/20" and replay["kind"] == "recovery-replay"
+    saved = (output/"replay.json").read_bytes()
+    assert main(common+["replay", str(witness_path)]) == 2
+    assert (output/"replay.json").read_bytes() == saved
+    witness = json.loads(witness_path.read_text())
+    witness["recovery_context"]["contract"]["flows"][0]["delivery"] = "at-least-once"
+    witness_path.write_text(json.dumps(witness))
+    assert main(common+["replay", str(witness_path), "--output", str(tmp_path/"changed")]) == 2
+    assert not (tmp_path/"changed").exists()
