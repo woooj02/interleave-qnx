@@ -6,9 +6,10 @@ check cannot decide which behavior the product requires. Interleave can check
 publisher and receiver observations against an explicit data contract, without
 an application-specific Python checker.
 
-This is separate from the frozen example contracts. It checks one finite
-observation window, or rechecks a retained native search campaign; it does not
-itself execute QNX or explore additional schedules.
+This is separate from the frozen example contracts. `recovery-check` and
+`recovery-campaign` analyze supplied records. The optional
+`run --recovery-contract` path uses the same policies **during live process
+search**, then supports the usual reduce, replay, audit and compare commands.
 
 ## Select the intended semantics
 
@@ -71,6 +72,69 @@ interleave recovery-check runs/observations.json --contract contracts/live-event
 The result is `recovery.json`: 0 = clean in the supplied window, 1 = observed
 contract violation, 2 = incomplete, ambiguous or invalid. Use a fresh output
 directory. Input documents remain unchanged.
+
+## Search and verify a repair with a declared policy
+
+After building the process examples using the repository's quickstart:
+
+```sh
+interleave run campaigns/gateway_faulty.yaml \
+  --recovery-contract examples/recovery-contracts/fresh-samples.json --output runs/data-before
+interleave replay runs/data-before/witness.json
+interleave run campaigns/gateway_fixed.yaml \
+  --recovery-contract examples/recovery-contracts/fresh-samples.json --output runs/data-after
+interleave compare runs/data-before/report.json runs/data-after/report.json \
+  --output runs/data-comparison
+```
+
+The policy now participates in each real execution's outcome and therefore
+guides the search. It is not selected after seeing a favorable trace. The
+default command above uses **Linux processes**. For an existing QNX deployment,
+use the same build/target/remote-directory options as the native harness guide;
+the backend checks actual target identity. This optional live semantic path is
+host-tested; the older native baseline results do not establish its execution
+on QNX. No SDK is installed or guest launched by these commands automatically.
+
+The current live mapping covers the **final gateway session**, its publisher
+ledger and separate consumer observer, using the existing gateway process
+observation interface. It does not make an arbitrary uninstrumented service
+controllable. Other applications must implement that interface or use supplied
+observation windows. Earlier setup-session deliveries remain outside this
+projection; the frozen default contracts remain unchanged.
+
+`fresh-samples.json` permits coalescing but forbids duplicate or pre-boundary
+delivery and requires observed progress. `all-fresh-events.json` additionally
+requires every post-boundary event exactly once. That stronger promise can fail
+without a restart when a sampler legitimately coalesces intermediate events.
+Choose based on the application, before the run; these are different contracts,
+not interchangeable fixes.
+
+Search exits 0 for a complete bounded-clean scope, 1 for a counterexample,
+2 for an incomplete/uncertain execution. An uncertain observer or reference
+stops search rather than becoming a passing order. A k=0 failure reports the
+necessity gate as failed; optional stronger policies do not inherit the frozen
+examples' k=1 gate.
+
+The generated witness pins the policy, optional matched reference, projection,
+checker sources, executable and forcing decisions. `replay` measures the same
+receiver/rule across 20 fresh attempts by default. It refuses changed context
+and preserves prior results. The reducer re-executes candidates and tests fault
+removal; reports distinguish forced constraints from executed grants. A shorter
+constraint list does not imply a shorter execution, and fault removal may leave
+further minimality unchecked.
+
+Direct pre-fence delivery and missing required events have different predicates.
+The more general inconsistent-fence explanation remains available, but reduction
+cannot trade a directly observed stale delivery for an unrelated missing-event
+failure on the same stream.
+
+`audit` reconstructs outcomes, prefix coverage, reductions and any replay stored
+beside the report using the pinned policy. `compare` requires matching policy,
+reference, projection, bounds, fault domain and platform, and audited evidence.
+A candidate passes the repair gate only if the baseline contains a violation
+and the candidate exhausts its declared scope. Two passing reports cannot
+establish a repair. Context hashes detect mismatches; they are not signatures
+authenticating the machine that produced the files.
 
 ## Asynchronous registration and uncertain fences
 

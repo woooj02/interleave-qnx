@@ -14,6 +14,30 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -e . pytest
       - run: python -m pytest -q
+      - name: Verify the documented live contract workflow
+        run: |
+          if interleave run campaigns/gateway_faulty.yaml --recovery-contract examples/recovery-contracts/fresh-samples.json --output "$RUNNER_TEMP/recovery-live/before"; then
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+          interleave replay "$RUNNER_TEMP/recovery-live/before/witness.json"
+          interleave run campaigns/gateway_fixed.yaml --recovery-contract examples/recovery-contracts/fresh-samples.json --output "$RUNNER_TEMP/recovery-live/after"
+          interleave audit "$RUNNER_TEMP/recovery-live/before/report.json"
+          interleave compare "$RUNNER_TEMP/recovery-live/before/report.json" "$RUNNER_TEMP/recovery-live/after/report.json" --output "$RUNNER_TEMP/recovery-live/comparison"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])/'recovery-live'
+          before = json.loads((root/'before/report.json').read_text())
+          after = json.loads((root/'after/report.json').read_text())
+          replay = json.loads((root/'before/replay.json').read_text())
+          comparison = json.loads((root/'comparison/comparison.json').read_text())
+          assert before['search_necessity_gate'] is True
+          assert replay['reproduction_rate'] == '20/20'
+          assert comparison['repair_confirmed_within_bounds'] is True
+          print(json.dumps({'platform':before['platform'], 'failure_trial':before['failure']['trial_number'], 'failure_bound':before['failure']['bound'], 'reduction_before':before['reduction']['before'], 'reduction_after':before['reduction']['after'], 'replay':replay['reproduction_rate'], 'candidate_trials':after['total_trials'], 'candidate_status':after['status']}))
+          PY
       - run: python tools/check_publication.py
   mqtt-integration:
     runs-on: ubuntu-24.04

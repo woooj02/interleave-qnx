@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "kind": "recovery-contract",
+  "flows": [{
+    "stream": "samples",
+    "consumer": "reader",
+    "semantics": "fresh-events",
+    "delivery": "exactly-once",
+    "ordering": "in-order"
+  }]
+}

@@ -1,6 +1,7 @@
 """Live C++ process tests. Host execution is not native QNX evidence."""
 from pathlib import Path
 import json
+import shutil
 import pytest
 from interleave.engine import Campaign
 from interleave.process_backend import ProcessBackend
@@ -97,3 +98,24 @@ def test_repair_gate_requires_a_violation_and_the_same_complete_contract_scope(b
     assert compare(after, after) == 2  # Two passing runs do not establish a repair.
     assert main(["compare", str(before), str(tmp_path/"other-policy/report.json")]) == 2
     assert main(["audit", str(before)]) == 0
+
+
+def test_inconsistent_records_cannot_supply_a_green_repair_gate(backend, tmp_path):
+    for name, variant in (("before", "faulty"), ("after", "fixed")):
+        run(Campaign("gateway", variant), backend, context(policy()), tmp_path/name, lambda _: None)
+    clean = tmp_path/"after/report.json"
+    for change in ("assessment", "frontier"):
+        damaged = tmp_path/change
+        shutil.copytree(tmp_path/"before" if change == "assessment" else tmp_path/"after", damaged)
+        journal = damaged/"trials.jsonl"
+        rows = [json.loads(line) for line in journal.read_text().splitlines()]
+        if change == "assessment":
+            row = next(row for row in rows if row["phase"] == "search" and row["trial"]["recovery_assessment"]["status"] == "violation")
+            row["trial"]["recovery_assessment"]["status"] = "clean"
+        else:
+            rows.pop(0)
+        journal.write_text("".join(json.dumps(row)+"\n" for row in rows))
+        assert audit(damaged/"report.json")["passed"] is False
+        with pytest.raises(ValueError, match="consistent search evidence"):
+            compare(damaged/"report.json", clean, tmp_path/(change+"-comparison"))
+        assert not (tmp_path/(change+"-comparison")).exists()

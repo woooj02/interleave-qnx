@@ -96,6 +96,11 @@ fresh events, retained latest state and buffered replay using publisher and
 receiver records. `interleave recovery-check` evaluates an ordinary observation
 window without a custom checker. Uncertain publisher fences remain explicitly
 inconclusive when the data cannot decide the result.
+Use `run --recovery-contract examples/recovery-contracts/fresh-samples.json`
+to check that policy during live process search, then use the usual `replay`,
+`audit` and `compare` commands. The witness keeps the policy fixed through
+reduction and repair verification. This optional path currently has host
+process verification; its QNX execution is separate from the native table above.
 
 The [Mosquitto experiment](examples/mqtt/README.md) runs an unchanged broker
 through restart and checks real client output. Retained delivery passes a
