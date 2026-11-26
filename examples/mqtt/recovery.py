@@ -45,7 +45,7 @@ def child(arguments, *, env=None):
 
 class Lines:
     def __init__(self, process):
-        self.process, self.pending = process, b""
+        self.process, self.pending, self.recent = process, b"", []
 
     def until(self, accept, seconds=10):
         deadline = time.monotonic() + seconds
@@ -53,6 +53,7 @@ class Lines:
             if b"\n" in self.pending:
                 line, self.pending = self.pending.split(b"\n", 1)
                 text = line.decode("utf-8")
+                self.recent = [*self.recent[-7:], text]
                 if accept(text):
                     return text
                 continue
@@ -60,7 +61,7 @@ class Lines:
             if ready:
                 chunk = self.process.stdout.read(4096)
                 if not chunk:
-                    raise RuntimeError("MQTT process exited before its expected observation")
+                    raise RuntimeError("Owned MQTT process exited before its expected observation: " + " | ".join(self.recent))
                 self.pending += chunk
         raise RuntimeError("MQTT observation deadline expired")
 
