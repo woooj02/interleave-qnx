@@ -61,9 +61,10 @@ def specifications(value):
     declared = records(value.get("flows"))
     need(len(declared) <= 128, "A contract can assess at most 128 flows")
     for row in declared:
-        need(set(row) <= {"stream", "consumer", "semantics", "resume_after", "delivery", "ordering"}, "Unknown flow contract field")
+        need(set(row) <= {"stream", "consumer", "semantics", "resume_after", "delivery", "ordering", "isolated"}, "Unknown flow contract field")
         key = flow_key(row)
         need(key not in flows and row.get("semantics") in MODES, "Duplicate flow or unsupported semantics")
+        need(type(row.get("isolated", False)) is bool, "isolated must be a boolean")
         if row["semantics"] == "latest-state":
             need("delivery" not in row and "ordering" not in row, "State semantics allow repeated/coalesced values, with nondecreasing versions")
         else:
@@ -231,7 +232,7 @@ def assess_flow(window, key, spec):
     return result
 
 
-def assess(observation, contract):
+def _local_assessment(observation, contract):
     flows, window = specifications(contract), Window(observation)
     outcomes = [assess_flow(window, key, spec) for key, spec in flows.items()]
     unknown_flows = set(window.sessions) | set(window.deliveries)
@@ -246,3 +247,79 @@ def assess(observation, contract):
                 contract_sha256=digest(contract), checker_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 provenance=observation.get("provenance", {"kind": "supplied_observations"}),
                 scope="One supplied observation window. No new target execution, scheduling coverage, wall-clock deadline or origin authentication is established.")
+
+
+def _projection(window, key, spec):
+    rows = window.deliveries.get(key, [])
+    values = [(identity(row["source_instance"]), row["sequence"], canonical(row["value"])) for row in rows]
+    if spec["semantics"] == "latest-state":
+        return values[-1:]  # Repeated reads and coalesced intermediate state are equivalent.
+    if spec["delivery"] == "at-most-once":
+        return None  # Different permitted delivery subsets are not evidence of interference.
+    if spec["delivery"] == "at-least-once":
+        values = list(dict.fromkeys(values))
+    return sorted(values) if spec["ordering"] == "any-order" else values
+
+
+def assess(observation, contract, reference=None):
+    result = _local_assessment(observation, contract)
+    flows = specifications(contract)
+    isolated = [key for key, spec in flows.items() if spec.get("isolated", False)]
+    need(reference is None or isolated, "Declare isolated flows when supplying a reference")
+    result["isolation"] = []
+    if isolated and reference is None:
+        result["uncertainties"].append(dict(rule="isolation_reference_missing"))
+    elif isolated:
+        baseline = _local_assessment(reference, contract)
+        result["reference"] = dict(observation_sha256=digest(reference), local_status=baseline["status"],
+                                   provenance=baseline["provenance"])
+        if baseline["status"] != "clean":
+            result["uncertainties"].append(dict(rule="reference_not_clean", detail="The reference must establish the same local contracts"))
+        else:
+            current, before = Window(observation), Window(reference)
+            input_hashes = {}
+            def inputs(window, stream, label):
+                key = label, stream
+                if key not in input_hashes:
+                    input_hashes[key] = digest(sorted((source, seq, value) for (s, source, seq), value in window.publications.items() if s == stream))
+                return input_hashes[key]
+            for key in isolated:
+                item = dict(stream=key[0], consumer=key[1], violations=[], uncertainties=[])
+                if not current.publisher_complete or not current.consumer_complete:
+                    item["uncertainties"].append(dict(rule="isolation_window_incomplete"))
+                elif inputs(current, key[0], "current") != inputs(before, key[0], "reference"):
+                    item["uncertainties"].append(dict(rule="isolation_inputs_differ",
+                        detail="Receiver changes are not attributed to recovery when publisher inputs differ"))
+                elif key not in current.sessions:
+                    item["uncertainties"].append(dict(rule="isolated_receiver_window_missing"))
+                else:
+                    if identity(current.sessions[key]["source_instance"]) != identity(before.sessions[key]["source_instance"]):
+                        item["violations"].append(dict(rule="isolated_source_binding_changed",
+                            detail="The receiver declared unaffected changed its publisher incarnation binding"))
+                    ranges = []
+                    for window in (before, current):
+                        session = window.sessions[key]
+                        versions = window.versions.get((key[0], identity(session["source_instance"])), [])
+                        ranges.append(window.fence(session, versions)[:2])
+                    (a, b), (c, d) = ranges
+                    if b < c or d < a:
+                        item["violations"].append(dict(rule="isolated_subscription_fence_changed",
+                            reference_fence=dict(lower=a, upper=b), observed_fence=dict(lower=c, upper=d),
+                            detail="A receiver declared unaffected changed its publisher-established subscription cutoff"))
+                    elif not (a == b == c == d):
+                        item["uncertainties"].append(dict(rule="isolated_fence_unresolved",
+                            detail="Overlapping uncertain fences do not establish an unchanged subscription cutoff"))
+                    old, new = _projection(before, key, flows[key]), _projection(current, key, flows[key])
+                    item["projection"] = "subscription-fence-only" if old is None else "terminal-state" if flows[key]["semantics"] == "latest-state" else "required-event-history"
+                    if old is not None and old != new:
+                        item["violations"].append(dict(rule="isolated_observable_output_changed",
+                            reference_projection_sha256=digest(old), observed_projection_sha256=digest(new),
+                            detail="The flow's semantic output changed for identical publisher inputs"))
+                item["status"] = "violation" if item["violations"] else "inconclusive" if item["uncertainties"] else "clean"
+                result["isolation"].append(item)
+                for group in ("violations", "uncertainties"):
+                    result[group].extend(dict(stream=key[0], consumer=key[1], **finding) for finding in item[group])
+    result["status"] = "violation" if result["violations"] else "inconclusive" if result["uncertainties"] else "clean"
+    if reference is not None:
+        result["scope"] = "Supplied windows and the declared isolated-flow relation. No new target execution, fault-causality attribution, deadline or record-origin authentication is established."
+    return result

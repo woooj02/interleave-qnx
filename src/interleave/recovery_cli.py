@@ -20,11 +20,14 @@ def document(path):
     return json.loads(raw, object_pairs_hook=unique, parse_constant=constant), hashlib.sha256(raw).hexdigest()
 
 
-def check(observations, contract, output):
+def check(observations, contract, output, reference_path=None):
     data, data_hash = document(observations)
     policy, policy_hash = document(contract)
-    result = assess(data, policy)
+    reference, reference_hash = document(reference_path) if reference_path else (None, None)
+    result = assess(data, policy, reference)
     result["input_files"] = dict(observation_sha256=data_hash, contract_sha256=policy_hash)
+    if reference_hash:
+        result["input_files"]["reference_sha256"] = reference_hash
     prepare_empty_directory(output)
     (output / "recovery.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(dict(status=result["status"], violations=len(result["violations"]),
@@ -59,7 +62,7 @@ def native_window(trial, source):
 def export(report_path, selection, output):
     from .evidence import audit_report
     report, report_hash = document(report_path)
-    need(report.get("scenario") == "gateway" and report.get("platform") == "qnx", "Select a native gateway campaign")
+    need(isinstance(report, dict) and report.get("scenario") == "gateway" and report.get("platform") == "qnx", "Select a native gateway campaign")
     journal_path = report_path.parent / "trials.jsonl"
     journal = journal_path.read_bytes()
     need(len(journal) <= 64 * 1024 * 1024, "Native export journal exceeds 64 MiB")

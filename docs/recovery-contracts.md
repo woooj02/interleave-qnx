@@ -86,6 +86,37 @@ two observations: delivering sequence 10 requires a fence before 10, while
 omitting required sequence 11 requires a fence at or after 11. No single fence
 can satisfy both. The report retains that two-fact contradiction.
 
+## Check an unrelated receiver's recovery isolation
+
+Add `"isolated": true` to a flow and supply a matched `--reference` window:
+
+```sh
+interleave recovery-check runs/after-restart.json --reference runs/reference.json \
+  --contract contracts/isolated-streams.json --output runs/isolation-result
+```
+
+This is a strong, explicit requirement: recovery must preserve that receiver's
+publisher-incarnation binding, subscription cutoff, and semantic output for
+the same publisher inputs. Opaque receiver session tokens may differ between
+independent runs. A changed publisher input ledger makes the comparison
+inconclusive; a bad reference cannot validate a repair.
+
+An unaffected receiver can appear locally correct after resetting its cutoff:
+it now requests only samples after 11 and receives 12, whereas its original
+subscription after 9 required 10, 11 and 12. The matched check exposes the
+changed cutoff instead of accepting that smaller workload as isolation.
+
+The output projection follows the selected semantics. Latest-state coalescing
+and repeated reads compare by terminal state. At-least-once event repeats are
+deduplicated; any-order streams compare without imposing an order. At-most-once
+streams can legitimately deliver different subsets, so their isolation check
+enforces the subscription cutoff rather than demanding equal subsets.
+Overlapping uncertain fences do not establish that the original cutoff survived.
+
+This is a relation over supplied test windows, not automatic attribution of
+every difference to a particular fault. Use an unchanged, controlled input
+workload and independent observers in a finite recovery experiment.
+
 ## Reuse native QNX observations
 
 ```sh
