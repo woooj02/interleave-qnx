@@ -10,6 +10,24 @@ def prepare_empty_directory(directory: Path) -> None:
 
 
 @contextmanager
+def reserve_empty_directory(directory: Path):
+    """One writer may fill an empty directory; existing results remain intact."""
+    directory.mkdir(parents=True, exist_ok=True)
+    reservation = directory / ".output-reservation"
+    try:
+        with reservation.open("x"):
+            pass
+    except FileExistsError:
+        raise ValueError("Output is already reserved; choose a fresh directory") from None
+    try:
+        if any(path != reservation for path in directory.iterdir()):
+            raise ValueError("Output is not empty; earlier results were preserved")
+        yield
+    finally:
+        reservation.unlink()
+
+
+@contextmanager
 def reserve_replay_output(directory: Path):
     directory.mkdir(parents=True, exist_ok=True)
 

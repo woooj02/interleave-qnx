@@ -79,6 +79,7 @@ def main(argv=None) -> int:
     stage.add_argument("--progress", action="store_true", help="Show deployment preparation on stderr")
     review = commands.add_parser("review", help="Build an offline walkthrough of matching acceptance evidence")
     review.add_argument("acceptance", type=Path)
+    review.add_argument("--candidate", type=Path, help="Matching candidate report for a contract-guided search walkthrough")
     review.add_argument("--output", type=Path, required=True)
     audit = commands.add_parser("audit", help="Reconstruct retained coverage, replay outcomes and evidence consistency")
     audit.add_argument("acceptance", type=Path, help="Acceptance bundle directory or one campaign report.json")
@@ -142,6 +143,10 @@ def main(argv=None) -> int:
             print(json.dumps(deploy(args.build_dir, args.target, args.remote_dir)))
             return 0
         if args.command == "review":
+            if args.candidate:
+                from .contract_review import write_contract_review
+                print(json.dumps(write_contract_review(args.acceptance, args.candidate, args.output)))
+                return 0
             print(json.dumps(write_review(args.acceptance, args.output)))
             return 0
         if args.command == "audit":

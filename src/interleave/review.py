@@ -6,8 +6,17 @@ from pathlib import Path
 from .contracts import violations
 from .engine import checker_fingerprint
 from .evidence import audit_acceptance
+from .artifacts import reserve_empty_directory
 
 ASSETS = Path(__file__).with_name("assets")
+
+
+def web_safe(value):
+    if isinstance(value, dict):
+        return {key: web_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [web_safe(item) for item in value]
+    return str(value) if type(value) is int and abs(value) > (1 << 53) - 1 else value
 
 
 def _read(root, name):
@@ -85,12 +94,6 @@ def load_review(root: Path) -> tuple[dict, list[str]]:
         files += [scenario + "-fixed/" + name for name in ("report.json", "trials.jsonl")]
     # Stringify full-width identities before embedding in JavaScript, which uses
     # IEEE doubles. The downloadable original JSON remains byte-for-byte intact.
-    def web_safe(value, key=""):
-        if isinstance(value, dict):
-            return {k: web_safe(v, k) for k, v in value.items()}
-        if isinstance(value, list):
-            return [web_safe(v, key) for v in value]
-        return str(value) if type(value) is int and abs(value) > (1 << 53) - 1 else value
     data = {"schema_version": 1, "platform": platform, "acceptance": acceptance, "probes": probes, "cases": cases, "audit": audit}
     return web_safe(data), files
 
@@ -121,18 +124,23 @@ def write_review(root: Path, output: Path) -> dict:
         if hashlib.sha256(evidence[name]).hexdigest() != data["audit"]["artifacts_sha256"].get(name):
             raise ValueError("Evidence changed after audit; regenerate the review from a stable bundle")
     data["evidence_sha256"] = {name: hashlib.sha256(value).hexdigest() for name, value in evidence.items()}
+    return write_snapshot(data, evidence, output)
+
+
+def write_snapshot(data, evidence, output, controller="review.js"):
+    """Shared offline shell for audited legacy and declared-contract results."""
     encoded = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     html = (ASSETS / "review.html").read_text().replace("/* REVIEW_CSS */", (ASSETS / "review.css").read_text())
-    javascript = (ASSETS / "semantics.js").read_text() + "\n" + (ASSETS / "review.js").read_text()
+    javascript = (ASSETS / "semantics.js").read_text() + "\n" + (ASSETS / controller).read_text()
     html = html.replace("/* REVIEW_JS */", javascript).replace("REVIEW_DATA", encoded)
-    output.mkdir(parents=True, exist_ok=True)
-    for name, value in evidence.items():
-        destination = output / "evidence" / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(value)
-    (output / "index.html").write_text(html)
-    (output / "audit.json").write_text(json.dumps(data["audit"], indent=2) + "\n")
-    (output / "manifest.json").write_text(json.dumps({"schema_version": 1, "platform": data["platform"],
-        "files": data["evidence_sha256"], "scope": "Matching recorded acceptance artifacts; no live target connection"}, indent=2) + "\n")
+    with reserve_empty_directory(output):
+        for name, value in evidence.items():
+            destination = output / "evidence" / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(value)
+        (output / "index.html").write_text(html)
+        (output / "audit.json").write_text(json.dumps(data["audit"], indent=2) + "\n")
+        (output / "manifest.json").write_text(json.dumps({"schema_version": 1, "platform": data["platform"],
+            "files": data["evidence_sha256"], "scope": "Matching recorded artifacts; no live target connection"}, indent=2) + "\n")
     return {"status": "review_ready", "platform": data["platform"], "evidence_files": len(evidence),
             "entry": "index.html", "network_required": False}

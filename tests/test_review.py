@@ -35,6 +35,15 @@ def test_review_uses_actual_replay_count_and_preserves_raw_evidence(acceptance, 
     assert "cdn." not in html and "fonts.googleapis" not in html
 
 
+def test_review_export_preserves_an_existing_snapshot(acceptance,tmp_path):
+    output=tmp_path/"review"
+    write_review(acceptance,output)
+    saved={path.relative_to(output):path.read_bytes() for path in output.rglob('*') if path.is_file()}
+    with pytest.raises(ValueError,match="not empty"):
+        write_review(acceptance,output)
+    assert saved=={path.relative_to(output):path.read_bytes() for path in output.rglob('*') if path.is_file()}
+
+
 @pytest.mark.parametrize("file,field,value", [
     ("gateway-faulty/replay.json", "runner_sha256", "0" * 64),
     ("gateway-fixed/report.json", "platform", "qnx"),

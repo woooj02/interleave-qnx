@@ -151,6 +151,14 @@ def audit(report_path):
                 scope="Reconstructed search frontier, live data contracts, reduction and any colocated replay. Internal consistency, not record-origin authentication or new target execution.")
 
 
+def compatible(before, after):
+    fields = ("platform", "scenario", "completion_policy", "checker_sha256", "recovery_context_sha256",
+              "fault_placement_domain", "target", "control_transport", "restart_kind", "consumer_execution")
+    need(all(before.get(k) == after.get(k) for k in fields) and
+         {k:v for k,v in before["bounds"].items() if k != "variant"} == {k:v for k,v in after["bounds"].items() if k != "variant"},
+         "Recovery comparison requires identical policy, reference, scope, bounds, fault domain and execution platform")
+
+
 def compare(before_path, after_path, output=None):
     before, before_hash = document(before_path)
     after, after_hash = document(after_path)
@@ -159,11 +167,7 @@ def compare(before_path, after_path, output=None):
         checked = audit(path)
         need(checked["passed"], "Recovery comparison requires consistent search evidence: " + str(checked["issues"][:1]))
         need(checked["artifacts_sha256"].get(path.name) == expected, "Recovery report changed during comparison")
-    fields = ("platform", "scenario", "completion_policy", "checker_sha256", "recovery_context_sha256",
-              "fault_placement_domain", "target", "control_transport", "restart_kind", "consumer_execution")
-    need(all(before.get(k) == after.get(k) for k in fields) and
-         {k:v for k,v in before["bounds"].items() if k != "variant"} == {k:v for k,v in after["bounds"].items() if k != "variant"},
-         "Recovery comparison requires identical policy, reference, scope, bounds, fault domain and execution platform")
+    compatible(before, after)
     violation = before["status"] == "failure" and bool((before.get("failure") or {}).get("violations"))
     confirmed = violation and after["status"] == "clean_within_bounds"
     summary = dict(scenario=before["scenario"], platform=before["platform"], before=before["status"], after=after["status"],
