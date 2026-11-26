@@ -81,6 +81,18 @@ def test_a_collective_contradiction_has_a_checkable_two_fact_explanation():
     assert core[0]["boundary"] > core[1]["boundary"]
 
 
+def test_direct_stale_delivery_and_missing_required_traffic_have_distinct_predicates():
+    stale = assess(observation((9, 10, 11, 12)), policy())
+    missing = assess(observation((12,), watermark=9), policy())
+    assert stale["violations"][0]["rule"] == "pre_fence_delivery"
+    assert "required_event_missing" not in rules(stale)
+    assert missing["violations"][0]["rule"] == "required_event_missing"
+    assert "pre_fence_delivery" not in rules(missing)
+    # The interval contradiction remains useful, but cannot collapse these
+    # two independently actionable failures into one reduction/replay target.
+    assert "no_consistent_session_fence" in rules(stale) & rules(missing)
+
+
 @pytest.mark.parametrize("mode", ["fresh-events", "latest-state"])
 @pytest.mark.parametrize("delivery", ["at-most-once", "exactly-once"])
 def test_interval_results_match_independent_enumeration_of_small_fences(mode, delivery):

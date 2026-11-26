@@ -200,12 +200,20 @@ def assess_flow(window, key, spec):
     else:
         if observed:
             first = min(observed)
+            if (first <= low if mode == "fresh-events" else first < low):
+                issues.append(dict(rule="pre_fence_delivery", sequence=first,
+                                   detail="Observed delivery precedes every permitted session boundary",
+                                   publisher_fence=dict(lower=None if low < 0 else low, upper=None if high < 0 else high)))
             limit = first - 1 if mode == "fresh-events" else first
             if limit < upper["boundary"]:
                 upper = dict(boundary=limit, evidence="delivered event requires an earlier fence" if mode == "fresh-events" else
                              "delivered state cannot precede its session fence", sequence=first)
         if mode == "fresh-events" and window.consumer_complete and window.publisher_complete and spec["delivery"] != "at-most-once":
             missing = [seq for seq in versions if seq not in seen]
+            definitely_missing = [seq for seq in missing if seq > high]
+            if definitely_missing:
+                issues.append(dict(rule="required_event_missing", count=len(definitely_missing), sequences=definitely_missing[:16],
+                                   detail="Required event is missing after every permitted session boundary"))
             if missing and max(missing) > lower["boundary"]:
                 lower = dict(boundary=max(missing), evidence="an undelivered event must precede the fence", sequence=max(missing))
         if lower["boundary"] > upper["boundary"]:
