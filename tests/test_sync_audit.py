@@ -98,6 +98,12 @@ def test_report_explains_the_native_outcome_and_keeps_test_output_inert(tmp_path
     assert "did not complete the declared search" in output.read_text()
     assert 'class="status pending"' in output.read_text()
     assert "observed workers completed" not in output.read_text()
+    report['sample_passing_trial'] = None
+    report['inconclusive_trial'] = dict(status='inconclusive', reason='unsupported_api_or_main_activity_code_110',
+                                      application_name='my-component-test', workers=2)
+    page(output, report)
+    assert 'condition wait' in output.read_text() and 'explicit-checkpoint interface' in output.read_text()
+    assert 'my-component-test · 2 workers' in output.read_text()
 
 
 def test_single_public_cli_runs_replays_audits_and_compares_application_tests(tmp_path, monkeypatch, capsys):

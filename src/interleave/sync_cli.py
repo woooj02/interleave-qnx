@@ -22,6 +22,18 @@ def save(path, value):
         stream.write("\n")
 
 
+def stopped_explanation(trial):
+    reason = trial.get("reason", trial.get("oracle_error", ""))
+    return {
+        "no_observed_mutex_acquisition": "No verified application mutex acquisition was observed. Check the selected test and its worker count; this run cannot establish coverage.",
+        "unsupported_api_or_main_activity_code_107": "The worker count differs from the threads created before the main thread's first join. Set the campaign's worker count to this test's actual count.",
+        "unsupported_api_or_main_activity_code_110": "This test uses an application condition wait, which this mutex-only search does not model. Use the explicit-checkpoint interface for this test.",
+        "unsupported_api_or_main_activity_code_122": "A worker called pthread_exit instead of returning normally. This worker lifecycle is outside the current execution policy.",
+        "unsupported_api_or_main_activity_code_133": "A call came from a library outside the declared executable scope. Link the tested component into the executable for this version, or use the explicit-checkpoint interface.",
+        "cpp_api_coverage_mismatch": "The C++ API count differs from the observed mutex requests. Retain the diagnostics; this adapter mismatch prevents a coverage result.",
+    }.get(reason, "The run did not complete the declared search. Inspect the retained journal for the last attempt.")
+
+
 def page(path, value, data_name="report.json"):
     escape = lambda v: html.escape(str(v))
     status = value["status"]
@@ -40,7 +52,7 @@ def page(path, value, data_name="report.json"):
     classification = trial.get("classification", "")
     explanation = "The recorded result is scoped to the declared workers and intercepted private mutex operations."
     if status == "inconclusive":
-        explanation = "The run did not complete the declared search. Inspect the retained journal for the last attempt."
+        explanation = stopped_explanation(trial)
     elif status in {"partial_reproduction", "not_reproduced"}:
         explanation = f"The saved failure predicate did not reproduce in every attempt. Observed replay: {rate}."
     elif trial.get("status") == "complete":
@@ -70,7 +82,7 @@ def page(path, value, data_name="report.json"):
     path.write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interleave · Synchronization</title>
 <style>body{{margin:0;background:#101311;color:#e7ece4;font:16px system-ui;line-height:1.6}}main{{max-width:1000px;margin:auto;padding:40px 24px}}h1{{font-size:clamp(28px,5vw,54px);line-height:1.1}}small,p{{color:#b2c4b6}}strong{{color:#e7ece4}}.status{{border-left:4px solid #c2ef86;padding:16px;background:#1b251e}}section,details{{margin:28px 0}}pre{{padding:20px;background:#19201b;overflow:auto;font-size:13px;line-height:1.5}}summary{{cursor:pointer;padding:16px 0}}a{{color:#c2ef86}}table{{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}}td,th{{padding:10px;border-bottom:1px solid #344138}}.scroll{{overflow:auto}}.metrics{{display:flex;flex-wrap:wrap;gap:28px}}.metrics strong{{display:block;font-size:28px}}</style>
 <style>.status.fail{{border-color:#ef968f;background:#321e1c}}.status.pending{{border-color:#efc877;background:#30291a}}</style>
-<main><small>INTERLEAVE · QNX 8 · SYNCHRONIZATION TEST</small><h1>{escape(title)}</h1><p class="status {tone}">{escape(explanation)}</p><p>{escape(normal)}</p>
+<main><small>INTERLEAVE · QNX 8 · SYNCHRONIZATION TEST</small><h1>{escape(title)}</h1><p>{escape(trial.get('application_name', 'Application test'))} · {escape(trial.get('workers', value.get('bounds', {}).get('workers', '—')))} workers</p><p class="status {tone}">{escape(explanation)}</p><p>{escape(normal)}</p>
 <div class="metrics"><div><small>Search or replay attempts</small><strong>{count}</strong></div><div><small>Switch bound</small><strong>{escape(bound)}</strong></div><div><small>Observed replay</small><strong>{escape(rate)}</strong></div></div><p>{escape(switch_text)}</p>
 {cycle_view}{reduced}{output}{trace_view}
 <p><a href="{html.escape(data_name, quote=True)}">Machine-readable report</a> · <a href="trials.jsonl">Full trial journal</a></p><details><summary>Technical details and execution scope</summary><p>Coverage is limited to declared workers and intercepted private mutex operations. A successful bounded result applies to that scope. Test exit-code replay checks the same declared code; it does not infer the assertion's cause.</p><pre>{escape(json.dumps(value, indent=2))}</pre></details></main></html>''')
