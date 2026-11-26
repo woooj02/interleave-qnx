@@ -12,7 +12,7 @@ PATTERNS = {
 }
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 LOCAL_ONLY_DIRECTORIES = {".cache", ".qnx", "runs", "local", "submission", "submissions", "submission-materials", "interleave-local"}
-LOCAL_ONLY_NAMES = {"codelab.md", "demo-validation.json", "record_demo.py"}
+LOCAL_ONLY_NAMES = {"codelab.md", "demo-validation.json", "record_demo.py", "verification.json"}
 LOCAL_ONLY_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv", ".vtt", ".srt"}
 
 

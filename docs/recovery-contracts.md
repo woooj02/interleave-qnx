@@ -78,6 +78,23 @@ directory. Input documents remain unchanged.
 After building the process examples using the repository's quickstart:
 
 ```sh
+interleave verify campaigns/gateway_faulty.yaml campaigns/gateway_fixed.yaml \
+  --recovery-contract examples/recovery-contracts/fresh-samples.json --output runs/contract-check
+```
+
+`verify` performs search/reduction, replay, candidate search, comparison and
+offline review export under one captured policy/reference. `--runs` defaults
+to 20. All requested attempts must reproduce before it checks the candidate.
+It exits 0 for a confirmed bounded repair, 1 when the candidate still violates
+the contract, and 2 for incomplete work, a baseline without a failure, changed
+inputs or an error. Read `verification.json` and the per-stage logs after a stop;
+completed and partial execution records are preserved. Use a fresh output path.
+The command requires an existing process build or QNX deployment and does not
+install software, start a guest or open a browser.
+
+For separate control of each stage:
+
+```sh
 interleave run campaigns/gateway_faulty.yaml \
   --recovery-contract examples/recovery-contracts/fresh-samples.json --output runs/data-before
 interleave replay runs/data-before/witness.json
@@ -135,6 +152,34 @@ A candidate passes the repair gate only if the baseline contains a violation
 and the candidate exhausts its declared scope. Two passing reports cannot
 establish a repair. Context hashes detect mismatches; they are not signatures
 authenticating the machine that produced the files.
+
+Comparison also reconstructs the publisher's input ledger from the actual
+trials. Version 1 requires one fixed matching set of stream, source-instance,
+sequence and payload records across discovery, reduction, replay and candidate
+search. It does not silently normalize changed source IDs or varying input
+workloads. Exercise other input sets as separate campaigns; differing sets make
+the repair comparison inconclusive rather than establishing a fix.
+
+## Inspect a contract-guided result
+
+The workbench produced by `verify` is a self-contained local file with no
+target connection or external web assets. It separates the selected product
+promise from the captured data and shows search scope, reduction, replay and
+candidate results. Missing replay evidence is labeled unrecorded. An unfinished
+candidate is shown as incomplete rather than repaired.
+
+To export an existing matching pair yourself:
+
+```sh
+interleave review runs/data-before/report.json --candidate runs/data-after/report.json \
+  --output runs/contract-review
+```
+
+The exporter audits both inputs, verifies the same policy and publisher workload,
+and preserves the raw bytes in the local snapshot. It refuses an existing
+nonempty output. Open `runs/contract-review/index.html` locally; its timeline
+controls inspect recorded grants. The original acceptance-bundle review remains
+available without `--candidate`.
 
 ## Asynchronous registration and uncertain fences
 

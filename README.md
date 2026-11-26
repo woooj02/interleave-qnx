@@ -96,11 +96,22 @@ fresh events, retained latest state and buffered replay using publisher and
 receiver records. `interleave recovery-check` evaluates an ordinary observation
 window without a custom checker. Uncertain publisher fences remain explicitly
 inconclusive when the data cannot decide the result.
-Use `run --recovery-contract examples/recovery-contracts/fresh-samples.json`
-to check that policy during live process search, then use the usual `replay`,
-`audit` and `compare` commands. The witness keeps the policy fixed through
-reduction and repair verification. This optional path currently has host
-process verification; its QNX execution is separate from the native table above.
+After quickstart has built the process examples, check a repair in one command:
+
+```sh
+interleave verify campaigns/gateway_faulty.yaml campaigns/gateway_fixed.yaml \
+  --recovery-contract examples/recovery-contracts/fresh-samples.json --output runs/contract-check
+```
+
+This searches, reduces, replays 20 times, checks the candidate and creates
+`runs/contract-check/review/index.html`. The offline workbench explains the
+policy, failing handoff and candidate coverage. Stage logs and partial results
+remain available if work stops. The policy and publisher workload must match;
+changing the tested traffic cannot establish a repair. Individual `run`,
+`replay`, `audit` and `compare` commands remain available. This optional path
+has host process verification; its QNX execution is separate from the native
+table above. It uses the gateway observation interface and requires an existing
+build/target; it does not install an SDK or start a guest.
 
 The [Mosquitto experiment](examples/mqtt/README.md) runs an unchanged broker
 through restart and checks real client output. Retained delivery passes a
