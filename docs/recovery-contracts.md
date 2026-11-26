@@ -117,6 +117,13 @@ Overlapping uncertain fences do not establish that the original cutoff survived.
 This is a relation over supplied test windows, not automatic attribution of
 every difference to a particular fault. Use an unchanged, controlled input
 workload and independent observers in a finite recovery experiment.
+The same strong relation can express an explicit requirement to preserve a
+logical subscription across receiver recovery. A product that intentionally
+creates a new subscription must not be assessed against that stronger promise.
+The [durable MQTT experiment](../examples/mqtt/README.md#recover-queued-events-and-preserve-subscription-context)
+demonstrates a real reset that passes its new local contract but fails the
+separately declared continuity requirement, followed by a preserved-session
+repair against the same publisher inputs.
 
 ## Reuse native QNX observations
 

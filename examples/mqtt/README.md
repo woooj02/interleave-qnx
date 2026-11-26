@@ -41,6 +41,42 @@ publisher fence is known. SUBACK and the retained observation establish
 registration barriers; there are no arbitrary startup sleeps. Both receivers
 finish their declared message counts before their capture is marked complete.
 
+## Recover queued events and preserve subscription context
+
+Retained state and an event history are different requirements. Run the second
+experiment to check a real buffered-event repair and a continuity requirement:
+
+```sh
+python examples/mqtt/event_recovery.py --output runs/mqtt-events
+```
+
+The reader first observes retained cursor 8, then disconnects with a durable
+subscription. The publisher commits non-retained events 9, 10 and 11 while
+the reader is absent. The broker gracefully stops and reloads its persistence
+file. Each case then reconnects the reader and publishes event 12. A stable
+client ID with `-c` preserves the subscription and its queued events; omitting
+`-c` replaces it. The workload and publisher values remain the same.
+
+Three independent executions provide a reference, a reset and a repair:
+
+| Requirement | Reset subscription | Preserved subscription |
+| --- | --- | --- |
+| Buffered history after cursor 8, at least once and in order | Violation: 9–11 missing | Clean: 9–12 observed |
+| Fresh events after each run's own subscription cut | Clean after new cut 11 | Clean after preserved cut 8 |
+| Preserve the original logical subscription and semantic output | Violation against reference | Clean against reference |
+
+The third row declares the stronger `isolated` relation from the recovery
+contract guide. A locally valid *new* subscription is insufficient when the
+application requires the *old logical subscription* to survive. The repair
+is a separate broker execution, not a comparison of a trace with itself.
+Queued payloads arriving before a reconnect's SUBACK remain in the capture.
+
+Both outcomes follow documented MQTT session behavior. A new subscription is
+legitimate when the application permits it; the continuity failure applies
+only when preserving the original subscription is an explicit requirement.
+QoS 1 does not imply a general exactly-once guarantee. These tests use a finite
+workload and graceful broker stop, not crash/power-loss recovery.
+
 Results include the observations, contracts and assessments plus `summary.json`.
 The installed broker version and binary hash are recorded in the local output.
 This is an application-integration check of documented protocol behavior,
