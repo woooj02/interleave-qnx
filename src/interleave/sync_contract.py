@@ -245,7 +245,8 @@ def check(trial, bound=None, constraints=None):
         return []
     need(type(trial.get("schema_version")) is int and trial["schema_version"] == 1 and trial.get("scenario") == "mutex" and trial.get("platform") == "qnx" and
          trial.get("completion_policy") == POLICY and trial.get("mutex_owner_offset") == 4 and
-         trial.get("startup_policy")=="workers_after_main_join_v1", "Unsupported native adapter identity")
+         trial.get("startup_policy")=="workers_after_main_join_v1" and
+         trial.get("interception_scope")=="executable_callers_or_observed_mutex_v1", "Unsupported native adapter identity")
     bound = trial["bound"] if bound is None else bound
     need(type(bound) is int and 0 <= bound <= 2 and isinstance(trial["events"], list), "Invalid bound or event stream")
     model = Transcript(trial, bound, constraints)

@@ -1,12 +1,15 @@
 /* QNX 8 worker-thread mutex interception. The launcher sets this environment
  * only in its owned child; no system library or global preload is changed. */
 #include "wire.h"
+#include "code_scope.h"
 #include <dlfcn.h>
 #include <errno.h>
+#include <inttypes.h>
 #include <pthread.h>
 #include <semaphore.h>
 #include <spawn.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/neutrino.h>
@@ -20,11 +23,12 @@ static int (*real_create)(pthread_t*,const pthread_attr_t*,void*(*)(void*),void*
 static int (*real_join)(pthread_t,void**);
 /* Calling lazy compiler TLS allocation from a mutex hook can recursively enter
  * that hook. Fixed QNX TID slots avoid allocation and are process-local. */
-typedef struct { unsigned inside, active, retired, actor; uint64_t sequence, occurrence; } slot;
+typedef struct { unsigned inside, active, retired, actor, notices; uint64_t sequence, occurrence; } slot;
 static slot slots[4096];
 static _Atomic unsigned created, joined;
 static _Atomic unsigned search_active;
 static unsigned main_ready_sent;
+static _Atomic uintptr_t observed_mutexes[4096];
 static pthread_t worker_tids[IM_WORKERS];
 static unsigned worker_joined[IM_WORKERS];
 static unsigned expected;
@@ -73,12 +77,44 @@ static void unsupported(unsigned reason) {
     exchange(IM_UNSUPPORTED,reason,NULL,0,0); s->inside=old;
     _exit(173); /* A controller must never grant an unsupported operation. */
 }
-static int monitored(void) {
+static int observed(pthread_mutex_t* mutex,int add) {
+    uintptr_t address=(uintptr_t)mutex;
+    if(!address)return 0;
+    unsigned start=(unsigned)((address>>3)%4096);
+    for(unsigned n=0;n<4096;++n) {
+        _Atomic uintptr_t* item=&observed_mutexes[(start+n)%4096];
+        uintptr_t value=atomic_load(item);
+        if(value==address)return 1;
+        if(!value) {
+            if(!add)return 0;
+            if(atomic_compare_exchange_strong(item,&value,address))return 1;
+            if(value==address)return 1;
+        }
+    }
+    if(add)unsupported(131);
+    return 0;
+}
+static void notice(const char* api,const void* caller,unsigned bit) {
+    slot* s=current();
+    if(s->inside || !s->active || (s->notices&bit))return;
+    s->notices|=bit;s->inside=1;
+    char text[256];
+    int count=snprintf(text,sizeof(text),"Interleave caller scope: %s from %s+0x%" PRIxPTR "\n",
+                       api,im_scope_name(caller),im_scope_offset(caller));
+    if(count>0)write(STDERR_FILENO,text,(size_t)count<sizeof(text)?(size_t)count:sizeof(text)-1);
+    s->inside=0;
+}
+static int monitored(const void* caller,pthread_mutex_t* mutex) {
     slot* s=current();
     if (!configured || s->inside || s->retired) return 0;
-    if (s->active) return 1;
+    int kind=im_scope_kind(caller),known=observed(mutex,0);
+    if (s->active) {
+        if(kind==IM_SCOPE_APPLICATION || known)return 1;
+        if(kind!=IM_SCOPE_RUNTIME) {notice("unsupported caller",caller,1u<<31);unsupported(133);}
+        return 0;
+    }
     /* libc starts a new thread before our bridge can mark it as an actor. */
-    if ((uint64_t)pthread_self()==1 && atomic_load(&search_active)) unsupported(100);
+    if ((uint64_t)pthread_self()==1 && atomic_load(&search_active) && (kind==IM_SCOPE_APPLICATION || known)) unsupported(100);
     return 0;
 }
 static void* parent_watch(void* ignored) {
@@ -92,8 +128,11 @@ static void* parent_watch(void* ignored) {
 __attribute__((constructor)) static void initialize(void) {
     slot* s=current(); s->inside=1; resolve();
     const char *a=getenv("INTERLEAVE_MUTEX_SERVER"),*b=getenv("INTERLEAVE_MUTEX_CHANNEL"),
-               *c=getenv("INTERLEAVE_MUTEX_NONCE"),*d=getenv("INTERLEAVE_MUTEX_WORKERS");
-    if (!a || !b || !c || !d) _exit(175);
+               *c=getenv("INTERLEAVE_MUTEX_NONCE"),*d=getenv("INTERLEAVE_MUTEX_WORKERS"),
+               *e=getenv("INTERLEAVE_MUTEX_APPLICATION");
+    if (!a || !b || !c || !d || !e || im_scope_initialize(e)) _exit(175);
+    if (im_scope_kind((const void*)real_lock)!=IM_SCOPE_RUNTIME ||
+        im_scope_kind((const void*)im_scope_initialize)!=IM_SCOPE_UNKNOWN) _exit(175);
     server=(pid_t)strtol(a,NULL,10); channel=(int)strtol(b,NULL,10);
     nonce=strtoull(c,NULL,10); expected=(unsigned)strtoul(d,NULL,10);
     if (server!=getppid() || channel<0 || !nonce || !expected || expected>IM_WORKERS) _exit(175);
@@ -148,19 +187,24 @@ int pthread_join(pthread_t thread,void** result) {
     if (!code) {worker_joined[index]=1;atomic_fetch_add(&joined,1);}
     return code;
 }
-static int operation(pthread_mutex_t* mutex,unsigned op,mutex_fn function) {
-    resolve(); if (!monitored()) return function(mutex);
+static int operation(pthread_mutex_t* mutex,unsigned op,mutex_fn function,const void* caller) {
+    resolve(); if (!monitored(caller,mutex)) {
+        slot* s=current();unsigned old=s->inside;s->inside=1;
+        int result=function(mutex);s->inside=old;return result;
+    }
+    observed(mutex,1);
     slot* s=current(); s->inside=1; ++s->occurrence;
     exchange(IM_REQUEST,op,mutex,0,0);
     int result=function(mutex);
     exchange(IM_ACK,op,mutex,0,result); s->inside=0;
     return result;
 }
-int pthread_mutex_lock(pthread_mutex_t* m) { resolve(); return operation(m,IM_LOCK,real_lock); }
-int pthread_mutex_trylock(pthread_mutex_t* m) { resolve(); return operation(m,IM_TRY,real_try); }
-int pthread_mutex_unlock(pthread_mutex_t* m) { resolve(); return operation(m,IM_UNLOCK,real_unlock); }
+int pthread_mutex_lock(pthread_mutex_t* m) { resolve(); return operation(m,IM_LOCK,real_lock,__builtin_return_address(0)); }
+int pthread_mutex_trylock(pthread_mutex_t* m) { resolve(); return operation(m,IM_TRY,real_try,__builtin_return_address(0)); }
+int pthread_mutex_unlock(pthread_mutex_t* m) { resolve(); return operation(m,IM_UNLOCK,real_unlock,__builtin_return_address(0)); }
 int pthread_mutex_init(pthread_mutex_t* m,const pthread_mutexattr_t* attr) {
-    resolve(); if (!monitored()) return real_init(m,attr);
+    resolve(); if (!monitored(__builtin_return_address(0),m)) return real_init(m,attr);
+    observed(m,1);
     slot* s=current(); s->inside=1;
     int type=PTHREAD_MUTEX_DEFAULT,shared=PTHREAD_PROCESS_PRIVATE,robust=PTHREAD_MUTEX_STALLED;
     if (attr && (pthread_mutexattr_gettype(attr,&type) || pthread_mutexattr_getpshared(attr,&shared) ||
@@ -171,26 +215,28 @@ int pthread_mutex_init(pthread_mutex_t* m,const pthread_mutexattr_t* attr) {
     exchange(IM_REQUEST,IM_INIT,m,kind,0);
     int result=real_init(m,attr); exchange(IM_ACK,IM_INIT,m,kind,result); s->inside=0; return result;
 }
-int pthread_mutex_destroy(pthread_mutex_t* m) { resolve(); return operation(m,IM_DESTROY,real_destroy); }
+int pthread_mutex_destroy(pthread_mutex_t* m) { resolve(); return operation(m,IM_DESTROY,real_destroy,__builtin_return_address(0)); }
 
 /* These primitives change the enabled set in ways the mutex model cannot
  * justify. An intercepted call from a registered worker invalidates a trial. */
-#define UNSUPPORTED(name,prototype,arguments,reason) \
+#define UNSUPPORTED(name,prototype,arguments,reason,mutex) \
 int name prototype { \
-    if (monitored()) unsupported(reason); \
+    const void* caller=__builtin_return_address(0); \
+    if (monitored(caller,mutex)) unsupported(reason); \
+    if (configured) notice(#name,caller,1u<<(reason-110)); \
+    slot* control_slot=current(); unsigned old=control_slot->inside; control_slot->inside=1; \
     int (*function) prototype=dlsym(RTLD_NEXT,#name); \
     if (!function) _exit(171); \
-    slot* control_slot=current(); unsigned old=control_slot->inside; control_slot->inside=1; \
     int result=function arguments; control_slot->inside=old; return result; \
 }
-UNSUPPORTED(pthread_cond_wait,(pthread_cond_t* c,pthread_mutex_t* m),(c,m),110)
-UNSUPPORTED(pthread_cond_timedwait,(pthread_cond_t* c,pthread_mutex_t* m,const struct timespec* t),(c,m,t),111)
-UNSUPPORTED(pthread_mutex_timedlock,(pthread_mutex_t* m,const struct timespec* t),(m,t),112)
-UNSUPPORTED(pthread_barrier_wait,(pthread_barrier_t* b),(b),113)
-UNSUPPORTED(pthread_rwlock_rdlock,(pthread_rwlock_t* r),(r),114)
-UNSUPPORTED(pthread_rwlock_wrlock,(pthread_rwlock_t* r),(r),115)
-UNSUPPORTED(sem_wait,(sem_t* s),(s),116)
-UNSUPPORTED(sem_timedwait,(sem_t* s,const struct timespec* t),(s,t),117)
+UNSUPPORTED(pthread_cond_wait,(pthread_cond_t* c,pthread_mutex_t* m),(c,m),110,m)
+UNSUPPORTED(pthread_cond_timedwait,(pthread_cond_t* c,pthread_mutex_t* m,const struct timespec* t),(c,m,t),111,m)
+UNSUPPORTED(pthread_mutex_timedlock,(pthread_mutex_t* m,const struct timespec* t),(m,t),112,m)
+UNSUPPORTED(pthread_barrier_wait,(pthread_barrier_t* b),(b),113,NULL)
+UNSUPPORTED(pthread_rwlock_rdlock,(pthread_rwlock_t* r),(r),114,NULL)
+UNSUPPORTED(pthread_rwlock_wrlock,(pthread_rwlock_t* r),(r),115,NULL)
+UNSUPPORTED(sem_wait,(sem_t* s),(s),116,NULL)
+UNSUPPORTED(sem_timedwait,(sem_t* s,const struct timespec* t),(s,t),117,NULL)
 
 pid_t fork(void) {
     if (configured && !current()->inside) unsupported(120);

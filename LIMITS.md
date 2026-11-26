@@ -39,6 +39,13 @@ setup and postconditions, startup races, and main/worker interaction are outside
 the search. Intercepted condition waits, timed waits, barriers, blocking rwlocks,
 semaphores, and unsupported process/thread lifecycle operations are inconclusive.
 
+The scheduling scope is executable-code callers and mutexes already observed
+there. Private QNX C/C++ runtime locks are excluded. Other shared-library callers
+are rejected. The immutable caller map is built before worker execution. Waits
+on an observed application mutex remain unsupported even behind a C++ wrapper.
+This is an execution projection; runtime initialization is not systematically
+enumerated, and replay rates remain observations.
+
 Only declared test exit codes count as assertion failures. An exit-code replay
 checks that same code, not an inferred cause. Successful completion with no
 verified mutex acquisition is inconclusive. Kernel mutex waits and a native

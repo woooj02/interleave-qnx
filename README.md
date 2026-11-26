@@ -1,12 +1,12 @@
 # Interleave
 
-Interleave uses QNX message passing to pause workers, search recovery orders,
-and turn a failure into a replayable regression test.
+Interleave uses QNX message passing to pause workers and check a repair against
+every ordering in a declared bounded search.
 
 A service can restart successfully, pass every process-health check, and still
 forward old data as fresh. Interleave finds an ordering that breaks the declared
-contract, removes unnecessary scheduling constraints, repeats the failure, and
-checks the repair under the same bounded campaign.
+contract and keeps that order as a replayable regression test. A completed
+search reports the scope it exhausted; sampling reports the executions observed.
 
 ## Try it
 

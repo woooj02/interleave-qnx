@@ -297,7 +297,8 @@ public:
             channel=ChannelCreate(0); require(channel>=0,"channel_create_failed");
             std::vector<std::string> env={"LD_PRELOAD="+config.preload,"INTERLEAVE_MUTEX_SERVER="+std::to_string(getpid()),
                 "INTERLEAVE_MUTEX_CHANNEL="+std::to_string(channel),"INTERLEAVE_MUTEX_NONCE="+std::to_string(nonce),
-                "INTERLEAVE_MUTEX_WORKERS="+std::to_string(config.workers),"PATH=/proc/boot:/bin:/usr/bin"};
+                "INTERLEAVE_MUTEX_WORKERS="+std::to_string(config.workers),"INTERLEAVE_MUTEX_APPLICATION="+config.program,
+                "PATH=/proc/boot:/bin:/usr/bin"};
             std::vector<char*> environment;for(auto& value:env) environment.push_back(value.data());environment.push_back(nullptr);
             std::vector<std::string> args={config.program};for(auto a:config.arguments) args.push_back(a=="{trial_dir}"?directory:a);
             std::vector<char*> argv;for(auto& a:args) argv.push_back(a.data());argv.push_back(nullptr);
@@ -350,6 +351,7 @@ public:
         result["mutex_owner_offset"]=offsetof(pthread_mutex_t,__owner);
         result["observed_acquisitions"]=acquisitions;
         result["startup_policy"]=IM_STARTUP_POLICY;
+        result["interception_scope"]=IM_SCOPE_POLICY;
         result["application_stdout"]=captured_output(directory+"/stdout");
         result["application_stderr"]=captured_output(directory+"/stderr");
         result["target_seconds"]=std::chrono::duration<double>(Clock::now()-began).count();
@@ -373,7 +375,7 @@ int main(int argc,char** argv) {
                 Configuration c(r.at("configuration"));struct utsname target{};require(!uname(&target),"uname_failed");
                 response["metadata"]={{"identity",c.identity(self)},{"system",target.sysname},{"release",target.release},{"machine",target.machine},
                     {"platform","qnx"},{"control_transport","qnx-msgsend"},{"receive_handle_bytes",sizeof(rcvid_t)},{"mutex_owner_offset",offsetof(pthread_mutex_t,__owner)},
-                    {"control_version",IM_VERSION},{"startup_policy",IM_STARTUP_POLICY}};
+                    {"control_version",IM_VERSION},{"startup_policy",IM_STARTUP_POLICY},{"interception_scope",IM_SCOPE_POLICY}};
             } else if(command=="trial") {Trial trial(r,self);response["trial"]=trial.run();}
             else throw std::runtime_error("unsupported_command");
             response["status"]="ok";
