@@ -25,7 +25,7 @@ def load_campaign(path: Path) -> Campaign:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="interleave")
-    parser.add_argument("--build-dir", type=Path, default=Path("build"))
+    parser.add_argument("--build-dir", type=Path)
     parser.add_argument("--backend", choices=["threaded", "process", "qnx-ssh"])
     parser.add_argument("--target", help="Host alias in your local SSH configuration")
     parser.add_argument("--remote-dir", help="Absolute target directory containing the runner binaries")
@@ -54,7 +54,9 @@ def main(argv=None) -> int:
     compare.add_argument("after", type=Path)
     compare.add_argument("--output", type=Path, help="Save a self-contained before/after report")
     commands.add_parser("doctor", help="Check the local SDK, build tools, and QEMU without printing private paths")
-    commands.add_parser("deploy", help="Deploy verified QNX build outputs to a versioned directory")
+    stage = commands.add_parser("deploy", help="Deploy verified QNX build outputs to a versioned directory")
+    stage.add_argument("--program", action="append", help="Stage a separately built pthread application")
+    stage.add_argument("--license", action="append", default=[])
     review = commands.add_parser("review", help="Build an offline walkthrough of matching acceptance evidence")
     review.add_argument("acceptance", type=Path)
     review.add_argument("--output", type=Path, required=True)
@@ -77,10 +79,16 @@ def main(argv=None) -> int:
     study_audit.add_argument("report", type=Path)
     study_audit.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
+    requested_build = args.build_dir
+    args.build_dir = requested_build or Path("build")
     backend = None
     try:
         if args.runners and args.command not in {"run", "replay", "benchmark", "compare-schedulers"}:
             raise ValueError("--runners applies only to process execution commands; use the application's own deployment workflow")
+        from .entrypoints import dispatch_application
+        application_result = dispatch_application(args, requested_build)
+        if application_result is not None:
+            return application_result
         if args.command == "init":
             from .onboarding import init_campaign
             print(json.dumps(init_campaign(args.program, args.workers, args.failure_exit, args.output)))

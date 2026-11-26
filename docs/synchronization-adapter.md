@@ -23,7 +23,7 @@ cmake -S extensions/mutex -B build-qnx-mutex -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/
 cmake --build build-qnx-mutex --parallel 1
 python -m pip install -e .
 export INTERLEAVE_SSH_CONFIG="$PWD/.cache/qnx-native/ssh/config"
-interleave-sync --build-dir build-qnx-mutex --target interleave-native --remote-dir /tmp/interleave-sync deploy \
+interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir /tmp/interleave deploy \
   --program mutex-abba-before --program mutex-abba-after \
   --program rotation-before --program rotation-after --license SPDLOG-LICENSE.MIT
 ```
@@ -31,11 +31,11 @@ interleave-sync --build-dir build-qnx-mutex --target interleave-native --remote-
 Use the `remote_dir` returned by deployment for every command in that boot:
 
 ```sh
-interleave-sync --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
+interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
   run campaigns/mutex/abba_faulty.json --output runs/sync-abba-faulty
-interleave-sync --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
+interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
   replay runs/sync-abba-faulty/witness.json --runs 20 --output runs/sync-abba-replay
-interleave-sync audit runs/sync-abba-faulty/report.json
+interleave audit runs/sync-abba-faulty/report.json
 ```
 
 `run` exits 0 for a fully explored bounded clean result, 1 for a verified violation,

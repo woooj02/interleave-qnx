@@ -130,9 +130,15 @@ __attribute__((constructor)) static void initialize(void) {
     const char *a=getenv("INTERLEAVE_MUTEX_SERVER"),*b=getenv("INTERLEAVE_MUTEX_CHANNEL"),
                *c=getenv("INTERLEAVE_MUTEX_NONCE"),*d=getenv("INTERLEAVE_MUTEX_WORKERS"),
                *e=getenv("INTERLEAVE_MUTEX_APPLICATION");
-    if (!a || !b || !c || !d || !e || im_scope_initialize(e)) _exit(175);
+    if (!a || !b || !c || !d || !e || im_scope_initialize(e)) {
+        const char message[]="Interleave initialization: executable caller map unavailable\n";
+        write(STDERR_FILENO,message,sizeof(message)-1);_exit(175);
+    }
     if (im_scope_kind((const void*)real_lock)!=IM_SCOPE_RUNTIME ||
-        im_scope_kind((const void*)im_scope_initialize)!=IM_SCOPE_UNKNOWN) _exit(175);
+        im_scope_kind((const void*)im_scope_initialize)!=IM_SCOPE_UNKNOWN) {
+        const char message[]="Interleave initialization: runtime caller map is inconsistent\n";
+        write(STDERR_FILENO,message,sizeof(message)-1);_exit(175);
+    }
     server=(pid_t)strtol(a,NULL,10); channel=(int)strtol(b,NULL,10);
     nonce=strtoull(c,NULL,10); expected=(unsigned)strtoul(d,NULL,10);
     if (server!=getppid() || channel<0 || !nonce || !expected || expected>IM_WORKERS) _exit(175);
@@ -222,7 +228,7 @@ int pthread_mutex_destroy(pthread_mutex_t* m) { resolve(); return operation(m,IM
 #define UNSUPPORTED(name,prototype,arguments,reason,mutex) \
 int name prototype { \
     const void* caller=__builtin_return_address(0); \
-    if (monitored(caller,mutex)) unsupported(reason); \
+    if (monitored(caller,mutex)) {notice(#name,caller,1u<<(reason-110));unsupported(reason);} \
     if (configured) notice(#name,caller,1u<<(reason-110)); \
     slot* control_slot=current(); unsigned old=control_slot->inside; control_slot->inside=1; \
     int (*function) prototype=dlsym(RTLD_NEXT,#name); \

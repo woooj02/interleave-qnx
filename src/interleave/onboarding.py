@@ -24,7 +24,7 @@ def init_campaign(program, workers, failure_exits, output):
         json.dump(value, stream, indent=2)
         stream.write("\n")
     return dict(status="campaign_created", campaign=str(output),
-                next_step="Build your pthread test normally for QNX, stage it with interleave-sync deploy --program, then run this campaign.",
+                next_step="Build your pthread test normally for QNX, stage it with interleave deploy --program, then run this campaign.",
                 scope="Private worker mutex operations after main's first join; condition waits and main/worker interaction are unsupported.")
 
 

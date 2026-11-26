@@ -12,6 +12,7 @@ from .engine import explore, make_witness, replay_witness
 from .sync import SyncBackend, SyncCampaign, deploy, oracle, reduce
 from .sync_contract import fingerprint
 from .sync_audit import audit
+from .sync_compare import compare
 
 
 def save(path, value):
@@ -104,8 +105,16 @@ def main(argv=None):
     verify = commands.add_parser("audit")
     verify.add_argument("report", type=Path)
     verify.add_argument("--output", type=Path)
+    comparison = commands.add_parser("compare")
+    comparison.add_argument("before", type=Path)
+    comparison.add_argument("after", type=Path)
+    comparison.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "compare":
+            result, code = compare(args.before, args.after, args.output)
+            print(json.dumps(result))
+            return code
         if args.command == "audit":
             result = audit(args.report)
             if args.output:

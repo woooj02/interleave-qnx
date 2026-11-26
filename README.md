@@ -76,7 +76,7 @@ interleave init --program my-test --workers 2 --failure-exit 42 --output campaig
 ```
 
 Compile your test normally, stage its binary, then search and replay it with
-`interleave-sync`. [The application guide](docs/synchronization-adapter.md)
+`interleave`. [The application guide](docs/synchronization-adapter.md)
 shows the commands and supported execution policy. Exit-code assertions are
 optional; mutex cycles are checked independently. Conditions, main/worker
 interaction, and startup races are outside this adapter's current scope.

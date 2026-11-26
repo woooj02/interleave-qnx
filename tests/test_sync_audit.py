@@ -22,6 +22,7 @@ class AnalyticalBackend:
         t["bound"], t["variant"] = bound, campaign.variant
         t["application_name"] = campaign.program
         t["runner_sha256"] = self.fingerprint(campaign)
+        t["target"] = dict(system="QNX", release="8.0.0", machine="synthetic")
         return t
 
 
@@ -95,3 +96,18 @@ def test_report_explains_the_native_outcome_and_keeps_test_output_inert(tmp_path
     page(output, report)
     assert "did not complete the declared search" in output.read_text()
     assert "observed workers completed" not in output.read_text()
+
+
+def test_single_public_cli_runs_replays_audits_and_compares_application_tests(tmp_path, monkeypatch):
+    from interleave.cli import main as interleave
+    monkeypatch.setattr("interleave.sync_cli.SyncBackend", AnalyticalBackend)
+    common = ["--target", "synthetic", "--remote-dir", "/synthetic"]
+    before, after = tmp_path / "before", tmp_path / "after"
+    assert interleave(common + ["run", str(campaign(tmp_path, "bad")), "--output", str(before)]) == 1
+    assert interleave(common + ["run", str(campaign(tmp_path, "good")), "--output", str(after)]) == 0
+    assert interleave(common + ["replay", str(before / "witness.json"), "--runs", "3", "--output", str(tmp_path / "again")]) == 0
+    assert interleave(["audit", str(before / "report.json")]) == 0
+    assert interleave(["compare", str(before / "report.json"), str(after / "report.json"), "--output", str(tmp_path / "comparison")]) == 0
+    assert (tmp_path / "comparison/comparison.html").is_file()
+    assert interleave(["compare", str(before / "report.json"), str(before / "report.json")]) == 1
+    assert interleave(["compare", str(after / "report.json"), str(before / "report.json")]) == 2
