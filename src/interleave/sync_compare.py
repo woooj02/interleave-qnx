@@ -39,7 +39,8 @@ def compare(before_path, after_path, output=None):
     if output is not None:
         prepare_empty_directory(output)
         (output / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
-        links = [quote(os.path.relpath(p.resolve(), output.resolve()), safe="/") for p in (before_path, after_path)]
+        pages = [p.with_suffix(".html") if p.with_suffix(".html").is_file() else p for p in (before_path, after_path)]
+        links = [quote(os.path.relpath(p.resolve(), output.resolve()), safe="/") for p in pages]
         title = "The repair passed the bounded search" if repaired else "The repair is not confirmed"
         escape = html.escape
         (output / "comparison.html").write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interleave · Repair comparison</title>

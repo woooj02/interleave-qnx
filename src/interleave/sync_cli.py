@@ -13,6 +13,7 @@ from .sync import SyncBackend, SyncCampaign, deploy, oracle, reduce
 from .sync_contract import fingerprint
 from .sync_audit import audit
 from .sync_compare import compare
+from .progress import Progress
 
 
 def save(path, value):
@@ -76,7 +77,7 @@ def page(path, value, data_name="report.json"):
 
 
 @contextmanager
-def journal(directory):
+def journal(directory, progress):
     prepare_empty_directory(directory)
     path = directory / "trials.jsonl"
     with path.open("x") as stream:
@@ -85,6 +86,7 @@ def journal(directory):
             stream.write(json.dumps(value, separators=(",", ":")) + "\n")
             stream.flush()
             count[0] += 1
+            progress(value)
         yield record, count
 
 
@@ -97,13 +99,16 @@ def main(argv=None):
     stage = commands.add_parser("deploy")
     stage.add_argument("--program", action="append", required=True)
     stage.add_argument("--license", action="append", default=[])
+    stage.add_argument("--progress", action="store_true")
     run = commands.add_parser("run")
     run.add_argument("campaign", type=Path)
     run.add_argument("--output", type=Path, required=True)
+    run.add_argument("--progress", action="store_true")
     replay = commands.add_parser("replay")
     replay.add_argument("witness", type=Path)
     replay.add_argument("--runs", type=int, default=20)
     replay.add_argument("--output", type=Path, required=True)
+    replay.add_argument("--progress", action="store_true")
     verify = commands.add_parser("audit")
     verify.add_argument("report", type=Path)
     verify.add_argument("--output", type=Path)
@@ -112,6 +117,7 @@ def main(argv=None):
     comparison.add_argument("after", type=Path)
     comparison.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
+    progress = Progress(getattr(args, "progress", False) or sys.stderr.isatty())
     try:
         if args.command == "compare":
             result, code = compare(args.before, args.after, args.output)
@@ -126,9 +132,11 @@ def main(argv=None):
         if not args.target or not args.remote_dir:
             raise ValueError("This adapter requires a private QNX SSH target and versioned --remote-dir")
         if args.command == "deploy":
+            progress.note("Transferring application binaries and verifying QNX identities")
             print(json.dumps(deploy(args.build_dir, args.target, args.remote_dir, args.program, args.license)))
             return 0
-        with journal(args.output) as (record, count), SyncBackend(args.build_dir, args.target, args.remote_dir) as backend:
+        progress.note("Preparing the QNX application runner and checking binary identities")
+        with journal(args.output, progress) as (record, count), SyncBackend(args.build_dir, args.target, args.remote_dir) as backend:
             if args.command == "run":
                 campaign = SyncCampaign.from_dict(json.loads(args.campaign.read_text()))
                 result = explore(campaign, backend, record, oracle=oracle, checker_sha256=fingerprint())

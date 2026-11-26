@@ -33,16 +33,18 @@ def dispatch_application(args, requested_build):
         if name:
             common.extend([flag, name])
     if command == "run":
-        return main(common + ["run", str(args.campaign), "--output", str(args.output)])
+        return main(common + ["run", str(args.campaign), "--output", str(args.output)] + (["--progress"] if args.progress else []))
     if command == "replay":
         return main(common + ["replay", str(args.witness), "--runs", str(args.runs), "--output",
-                              str(args.output or args.witness.parent / "replay")])
+                              str(args.output or args.witness.parent / "replay")] + (["--progress"] if args.progress else []))
     if command == "deploy":
         tail = ["deploy"]
         for name in args.program:
             tail.extend(["--program", name])
         for name in args.license:
             tail.extend(["--license", name])
+        if args.progress:
+            tail.append("--progress")
         return main(common + tail)
     tail = ["audit", str(args.acceptance)] if command == "audit" else ["compare", str(args.before), str(args.after)]
     if args.output:

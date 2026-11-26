@@ -100,16 +100,25 @@ def test_report_explains_the_native_outcome_and_keeps_test_output_inert(tmp_path
     assert "observed workers completed" not in output.read_text()
 
 
-def test_single_public_cli_runs_replays_audits_and_compares_application_tests(tmp_path, monkeypatch):
+def test_single_public_cli_runs_replays_audits_and_compares_application_tests(tmp_path, monkeypatch, capsys):
     from interleave.cli import main as interleave
     monkeypatch.setattr("interleave.sync_cli.SyncBackend", AnalyticalBackend)
     common = ["--target", "synthetic", "--remote-dir", "/synthetic"]
     before, after = tmp_path / "before", tmp_path / "after"
-    assert interleave(common + ["run", str(campaign(tmp_path, "bad")), "--output", str(before)]) == 1
+    assert interleave(common + ["run", str(campaign(tmp_path, "bad")), "--output", str(before), "--progress"]) == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["status"] == "failure"
+    assert "Preparing the QNX application runner" in captured.err and "Search trial 1" in captured.err
+    assert "Reduction check" in captured.err
     assert interleave(common + ["run", str(campaign(tmp_path, "good")), "--output", str(after)]) == 0
-    assert interleave(common + ["replay", str(before / "witness.json"), "--runs", "3", "--output", str(tmp_path / "again")]) == 0
+    capsys.readouterr()
+    assert interleave(common + ["replay", str(before / "witness.json"), "--runs", "3", "--output", str(tmp_path / "again"), "--progress"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["observed_reproduction_rate"] == "3/3"
+    assert "Replay attempt 1 started" in captured.err and "Replay attempt 3: reproduced" in captured.err
     assert interleave(["audit", str(before / "report.json")]) == 0
     assert interleave(["compare", str(before / "report.json"), str(after / "report.json"), "--output", str(tmp_path / "comparison")]) == 0
     assert (tmp_path / "comparison/comparison.html").is_file()
+    assert '../before/report.html' in (tmp_path / "comparison/comparison.html").read_text()
     assert interleave(["compare", str(before / "report.json"), str(before / "report.json")]) == 1
     assert interleave(["compare", str(after / "report.json"), str(before / "report.json")]) == 2

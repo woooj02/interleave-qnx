@@ -63,12 +63,12 @@ synchronization files. These are not new bug discoveries.
 The native execution uses `MsgSend`/`MsgReceive`/`MsgReply`, full-width `rcvid_t`,
 separate processes, retained shared memory, and real process replacement.
 [Requirements and verification matrix](docs/requirements.md) identify the
-verified implementation. The new generic mutex adapter and automated native
-quickstart are **under native acceptance**, separate from the results above.
+verified implementation. The automated native quickstart remains **under native
+acceptance**, separate from the results above.
 
 ## Try your own test
 
-The optional mutex adapter accepts a separately built QNX pthread executable.
+The optional mutex adapter accepts a separately built QNX pthread/C++ executable.
 Create its campaign without writing a custom Interleave profile:
 
 ```sh
@@ -80,6 +80,12 @@ Compile your test normally, stage its binary, then search and replay it with
 shows the commands and supported execution policy. Exit-code assertions are
 optional; mutex cycles are checked independently. Conditions, main/worker
 interaction, and startup races are outside this adapter's current scope.
+An ordinary reduced S-CORE component test has passed this path on QNX: normal
+orders passed, search found the known failure on trial 5 at k=1, replay was
+20/20, and the repair passed all eight trials through k=1. The upstream component
+was unchanged; its ordinary exit-code assertions needed no custom profile.
+Use `--progress` on `run` or `replay` to see preparation and completed attempts
+while keeping the final JSON on stdout.
 For explicit restart and application contracts, use the
 [native harness interface](docs/native-harness.md).
 

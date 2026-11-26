@@ -7,8 +7,9 @@ headers, link an Interleave library, implement a profile, or supply a custom
 oracle. The existing gateway, registry and connection-recovery harnesses remain
 separate supported workflows.
 
-The implementation is under native acceptance. Do not interpret the private
-primitive-probe results as acceptance of the completed extension.
+The ordinary S-CORE component workflow has passed on QNX 8 x86_64: search,
+reduction, 20 replays, repaired bounded search and comparison through the public
+CLI. The supported execution policy and exclusions below define its scope.
 
 ## Build and stage
 
@@ -32,9 +33,9 @@ Use the `remote_dir` returned by deployment for every command in that boot:
 
 ```sh
 interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
-  run campaigns/mutex/abba_faulty.json --output runs/sync-abba-faulty
+  run campaigns/mutex/abba_faulty.json --output runs/sync-abba-faulty --progress
 interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
-  replay runs/sync-abba-faulty/witness.json --runs 20 --output runs/sync-abba-replay
+  replay runs/sync-abba-faulty/witness.json --runs 20 --output runs/sync-abba-replay --progress
 interleave audit runs/sync-abba-faulty/report.json
 ```
 
@@ -43,6 +44,10 @@ and 2 for an inconclusive or unverified result. `replay` exits 0 only when every
 requested attempt reproduces the same failure predicate, otherwise 2. Reports,
 the retained journal, the reduced witness and the stored-evidence audit have
 distinct roles. A successful stored audit performs no new QNX execution.
+Progress appears automatically in an interactive terminal. Use `--progress` to
+retain it when output is redirected: preparation, completed search trials,
+reduction checks and replay attempts go to stderr. The result on stdout remains
+JSON. A completed trial is an execution outcome, not a completed coverage claim.
 
 ## Bring a separately built application
 
@@ -153,6 +158,42 @@ use `campaigns/mutex/rollback_faulty.json` and `rollback_fixed.json`. Exit 42
 means logs remain after rollback; exit 44 means the preparation count differs
 from one. Exit 43 is an unexpected execution error and remains inconclusive.
 This rechecks a published failure and its repair; it is not a new discovery.
+
+Verified native result for this reduced component test:
+
+| Check | Observation |
+| --- | --- |
+| Normal order | Both k=0 trials passed |
+| Search | First failure on trial 5, k=1; exit 42, one rollback log remains |
+| Coverage of the normal execution | Two application mutexes, eight C++ mutex operations |
+| Reduction | Eight forced ordering choices reduced to two; eight executed grants retained |
+| Replay | Same declared exit predicate in 20/20 fresh attempts |
+| Repair | All eight trials through k=1 completed successfully |
+
+Integration declares two workers and failure exits 42/44 in the JSON campaign.
+The reduced test driver supplies those ordinary assertions; the upstream
+synchronization source is unchanged. It supplies no Interleave checkpoint,
+state schema, callback or custom checker. This is technical integration evidence,
+not evidence of outside adoption or full-middleware coverage.
+
+Run both campaigns with the same deployment, replay the witness, and compare
+the reports. The faulty run's exit 1 is the expected counterexample result:
+
+```sh
+interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
+  run campaigns/mutex/rollback_faulty.json --output runs/rollback-faulty --progress
+interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
+  replay runs/rollback-faulty/witness.json --runs 20 --output runs/rollback-replay --progress
+interleave --build-dir build-qnx-mutex --target interleave-native --remote-dir "$RELEASE" \
+  run campaigns/mutex/rollback_fixed.json --output runs/rollback-fixed --progress
+interleave compare runs/rollback-faulty/report.json runs/rollback-fixed/report.json \
+  --output runs/rollback-comparison
+```
+
+The comparison exits 0 only for a compatible failing baseline and completed
+bounded-clean candidate. Open `comparison.html` to follow the readable before
+and after reports. It compares saved executions and performs no additional
+target testing.
 
 For an uncontrolled baseline, launch the same component-test executable without
 the preload: `rollback-test-before --repeat 10000`. Every iteration creates fresh

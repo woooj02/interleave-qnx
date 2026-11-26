@@ -17,6 +17,7 @@ from .review import write_review
 from .evidence import audit_acceptance, audit_report
 from .study import audit_study, compare_schedulers
 from .artifacts import prepare_empty_directory, reserve_replay_output
+from .progress import Progress
 
 
 def load_campaign(path: Path) -> Campaign:
@@ -45,10 +46,12 @@ def main(argv=None) -> int:
     run = commands.add_parser("run", help="Search compiled scenario checkpoint orders")
     run.add_argument("campaign", type=Path)
     run.add_argument("--output", type=Path, required=True)
+    run.add_argument("--progress", action="store_true", help="Show preparation and trial progress on stderr")
     replay = commands.add_parser("replay", help="Recheck a generated witness")
     replay.add_argument("witness", type=Path)
     replay.add_argument("--runs", type=int, default=20, help="Fresh replay attempts (default: 20)")
     replay.add_argument("--output", type=Path, help="Report directory (default: witness directory)")
+    replay.add_argument("--progress", action="store_true", help="Show replay attempts on stderr")
     compare = commands.add_parser("compare", help="Compare compatible raw campaign reports")
     compare.add_argument("before", type=Path)
     compare.add_argument("after", type=Path)
@@ -57,6 +60,7 @@ def main(argv=None) -> int:
     stage = commands.add_parser("deploy", help="Deploy verified QNX build outputs to a versioned directory")
     stage.add_argument("--program", action="append", help="Stage a separately built pthread application")
     stage.add_argument("--license", action="append", default=[])
+    stage.add_argument("--progress", action="store_true", help="Show deployment preparation on stderr")
     review = commands.add_parser("review", help="Build an offline walkthrough of matching acceptance evidence")
     review.add_argument("acceptance", type=Path)
     review.add_argument("--output", type=Path, required=True)
@@ -79,6 +83,7 @@ def main(argv=None) -> int:
     study_audit.add_argument("report", type=Path)
     study_audit.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
+    progress = Progress(getattr(args, "progress", False) or sys.stderr.isatty())
     requested_build = args.build_dir
     args.build_dir = requested_build or Path("build")
     backend = None
@@ -104,6 +109,7 @@ def main(argv=None) -> int:
             print(json.dumps(result, indent=2))
             return 0 if result["native_prerequisites_ready"] else 2
         if args.command == "deploy":
+            progress.note("Transferring runner binaries and verifying target identities")
             print(json.dumps(deploy(args.build_dir, args.target, args.remote_dir)))
             return 0
         if args.command == "review":
@@ -141,6 +147,8 @@ def main(argv=None) -> int:
             raise ValueError("SSH options require the qnx-ssh backend")
         if selected == "threaded" and args.runners:
             raise ValueError("--runners requires the process or qnx-ssh backend")
+        if args.command in {"run", "replay"}:
+            progress.note("Preparing the runner and checking execution identities")
         backend = (LocalBackend(args.build_dir) if selected == "threaded" else
                    ProcessBackend(args.build_dir, target=args.target, remote_dir=args.remote_dir, runners=args.runners))
         if args.command == "benchmark":
@@ -159,6 +167,7 @@ def main(argv=None) -> int:
                 def record_trial(event):
                     journal.write(json.dumps(event) + "\n")
                     journal.flush()
+                    progress(event)
                 result = explore(campaign, backend, record_trial)
                 if result["failure"]:
                     result["reduction"] = reduce_failure(campaign, backend, result["failure"], record_trial)
@@ -181,6 +190,7 @@ def main(argv=None) -> int:
                     def record_attempt(event):
                         journal.write(json.dumps(event) + "\n")
                         journal.flush()
+                        progress(event)
                     try:
                         result = replay_witness(witness, backend, args.runs, record_attempt)
                     except KeyboardInterrupt:
