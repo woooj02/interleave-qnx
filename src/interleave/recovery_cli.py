@@ -59,7 +59,8 @@ def native_window(trial, source):
                         scope="Final gateway session and its committed-sample ledger in a completed finite fixture. Stored native data; no new target execution."))
 
 
-def export(report_path, selection, output):
+def native_campaign(report_path):
+    """Read and audit one immutable snapshot of a retained native campaign."""
     from .evidence import audit_report
     report, report_hash = document(report_path)
     need(isinstance(report, dict) and report.get("scenario") == "gateway" and report.get("platform") == "qnx", "Select a native gateway campaign")
@@ -71,6 +72,12 @@ def export(report_path, selection, output):
     need(verified.get("passed") is True, "Native campaign audit did not pass")
     need(hashlib.sha256(report_path.read_bytes()).hexdigest() == report_hash, "Native report changed during export")
     need(hashlib.sha256(journal_path.read_bytes()).hexdigest() == journal_hash, "Native journal changed during export")
+    return report, [json.loads(line) for line in journal.splitlines()], dict(
+        report_sha256=report_hash, journal_sha256=journal_hash), verified
+
+
+def export(report_path, selection, output):
+    report, journal, source, _ = native_campaign(report_path)
     if selection == "failure":
         trial = (report.get("failure") or {}).get("trial")
     elif selection == "reduced":
@@ -80,16 +87,50 @@ def export(report_path, selection, output):
     else:
         need(selection.isdecimal() and int(selection) > 0, "Select failure, reduced, passing, or a positive search-trial number")
         trial = None
-        for line in journal.splitlines():
-            row = json.loads(line)
+        for row in journal:
             if row.get("phase") == "search" and row.get("trial_number") == int(selection):
                 trial = row["trial"]
                 break
     need(isinstance(trial, dict), "The requested executed trial is absent from this campaign")
-    observation = native_window(trial, dict(report_sha256=report_hash, selection=selection,
-                                           journal_sha256=journal_hash))
+    observation = native_window(trial, dict(**source, selection=selection))
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x") as stream:
         stream.write(json.dumps(observation, indent=2) + "\n")
     print(json.dumps(dict(status="exported", source="retained native QNX observations", new_target_execution=False)))
     return 0
+
+
+def assess_campaign(windows, policy, *, frontier_complete, reference=None):
+    """Recheck observed windows; changing a contract never completes a stopped search."""
+    results = [dict(**identity, assessment=assess(window, policy, reference)) for identity, window in windows]
+    need(bool(results), "No executed search windows to assess")
+    uncertainties = [] if frontier_complete else [dict(rule="unexplored_native_frontier",
+        detail="The original search stopped before exhausting its declared domain. A new policy cannot turn observed passes into a complete search.")]
+    statuses = [r["assessment"]["status"] for r in results]
+    status = ("violation" if "violation" in statuses else "inconclusive" if uncertainties or "inconclusive" in statuses else "clean")
+    return dict(schema_version=1, kind="recovery-campaign-assessment", status=status, trials=results,
+                assessed_trials=len(results), native_frontier_complete=frontier_complete, uncertainties=uncertainties,
+                counts={s: statuses.count(s) for s in ("clean", "violation", "inconclusive")},
+                scope="Contract re-evaluation of already executed native search windows. No new target execution, schedules, or replay attempts. Original replay counts do not establish reproduction of a newly selected predicate.")
+
+
+def campaign(report_path, contract_path, output, reference_path=None):
+    policy, policy_hash = document(contract_path)
+    reference, reference_hash = document(reference_path) if reference_path else (None, None)
+    report, journal, source, audited = native_campaign(report_path)
+    windows = []
+    for row in journal:
+        if row.get("phase") == "search":
+            identity = {k: row[k] for k in ("trial_number", "bound", "restart_at")}
+            windows.append((identity, native_window(row["trial"], dict(**source, selection=str(row["trial_number"])))))
+    result = assess_campaign(windows, policy, frontier_complete=report["status"] == "clean_within_bounds", reference=reference)
+    result.update(input_files=dict(**source, contract_sha256=policy_hash),
+                  original_search=dict(status=report["status"], bounds=report["bounds"],
+                                       complete_bounds=audited["cases"][0]["complete_bounds"],
+                                       fault_placement_domain=report["fault_placement_domain"]))
+    if reference_hash:
+        result["input_files"]["reference_sha256"] = reference_hash
+    prepare_empty_directory(output)
+    (output / "recovery-campaign.json").write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps({k: result[k] for k in ("status", "assessed_trials", "counts", "native_frontier_complete")}))
+    return {"clean": 0, "violation": 1, "inconclusive": 2}[result["status"]]

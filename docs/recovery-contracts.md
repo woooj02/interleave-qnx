@@ -7,7 +7,8 @@ publisher and receiver observations against an explicit data contract, without
 an application-specific Python checker.
 
 This is separate from the frozen example contracts. It checks one finite
-observation window; it does not itself execute QNX or explore schedules.
+observation window, or rechecks a retained native search campaign; it does not
+itself execute QNX or explore additional schedules.
 
 ## Select the intended semantics
 
@@ -132,6 +133,26 @@ gateway session, preserves input hashes and QNX target identity, and uses the
 publisher's committed-sample ledger and separate consumer observer. Earlier
 setup sessions are outside that projection. This analyzes stored QNX data;
 it is not a new target execution or proof that supplied records are authentic.
+
+To check a declared policy over every executed search trial, rather than just
+the selected witness:
+
+```sh
+interleave recovery-campaign runs/qnx/gateway-fixed/report.json \
+  --contract contracts/live-events.json --output runs/rechecked-search
+```
+
+This reuses the audited native search domain and retains each trial's result.
+A complete native frontier with all windows passing can be clean for that
+recorded scope. If the original search stopped at a failure, a more permissive
+contract still yields **inconclusive** when its observed windows pass: the
+unexplored orders did not disappear. A definite observed violation remains
+useful in either case. Neither command runs new schedules or replays a newly
+chosen predicate. Existing replay counts belong to their original predicate.
+
+For an independently maintained service example, see
+[Mosquitto recovery](../examples/mqtt/README.md). It checks real broker output
+through these same contracts without modifying the broker.
 
 ## Problem evidence and prior art
 
