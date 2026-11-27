@@ -88,7 +88,8 @@ def test_native_only_profile_rejects_linux_execution_before_starting_a_service(t
 def test_different_profiles_do_not_share_the_same_variant_service(monkeypatch):
     class FakeService:
         def __init__(self, command): self.coid = "interleave-coid-before" in command[-1]
-        def request(self, *_):
+        def request(self, command, *, timeout):
+            assert command == "describe" and timeout == 120
             return {"metadata": {"platform": "qnx", "variant": "faulty", "profiles": 4 if self.coid else 3,
                 "completion_policy": "continue_enabled_else_lowest_v1", "runner_sha256": ("2" if self.coid else "1") * 64,
                 "source_manifest": {"fixture": "oracle-unit-test"}, "system": "QNX", "release": "8.0.0",
