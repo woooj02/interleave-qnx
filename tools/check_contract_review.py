@@ -72,7 +72,7 @@ def check(output):
                     page.locator(f'button.nav-item[data-stage="{stage}"]').click()
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),f"Quickstart overflow: {stage}/{width}"
                     if stage=="failure":
-                        assert "is not after" in page.locator('.fact-relation').inner_text()
+                        page.locator(".fact-relation",has_text="is not after").wait_for(timeout=5000)
                     quickstart_checks.append(dict(stage=stage,width=width,passed=True))
                     if stage in {"registry","failure"} and width in {1440,390}:
                         page.screenshot(path=str(images/f"quickstart-{stage}-{width}.png"),full_page=True)
