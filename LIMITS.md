@@ -14,6 +14,10 @@ execution; it does not expand the search scope.
   1 = candidate still fails; 2 = incompatible, inconclusive, or no baseline failure.
 - `audit`: checks saved records. It does not execute QNX again or establish
   the trustworthiness of the record's origin.
+- `recovery-compare`: 0 = observed repair in two matching finite windows,
+  1 = candidate violation, 2 = incomplete/incompatible evidence or no baseline
+  violation. This command establishes no bounded schedule coverage. Its offline
+  review preserves supplied records without authenticating their origin.
 
 Always use a fresh output directory. Interrupted and failed journals are
 preserved. Replays bind the application, inputs, controller, and checker

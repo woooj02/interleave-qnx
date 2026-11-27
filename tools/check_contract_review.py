@@ -39,8 +39,11 @@ def check(output):
     cases["unreplayed"]=missing_receipt/"review/index.html"
     sys.path.insert(0,str(ROOT/"examples/mqtt"))
     from recovery import exercise as mqtt_exercise
+    from multi_recovery import exercise as multi_exercise
     service=output/"service";mqtt_exercise(service)
     window_cases={"repaired":service/"repair/review/index.html"}
+    multiple=output/"service-readers";multi_exercise(multiple)
+    window_cases["multiple-readers"]=multiple/"repair-events-reset/review/index.html"
     for name,candidate,expected in (("unfixed",service/"retained.json",1),("incompatible",service/"changed-input.json",2)):
         if name=="incompatible":
             changed=json.loads((service/"fresh.json").read_text())
@@ -115,10 +118,14 @@ def check(output):
                         page.locator(f'button.nav-item[data-stage="{stage}"]').click()
                         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),f"Window overflow: {name}/{stage}/{width}"
                         if stage=="candidate":
-                            assert ("passes this observation window" in page.get_by_role("heading",level=1).inner_text())==(name=="repaired")
+                            assert ("passes this observation window" in page.get_by_role("heading",level=1).inner_text())==(name in {"repaired","multiple-readers"})
+                        if stage=="failure" and name=="multiple-readers":
+                            rows=page.locator('.panel').filter(has=page.get_by_role('heading',name='Each reader has its own promise')).locator('tbody tr')
+                            assert rows.count()==3
+                            assert [row.locator('td').last.inner_text() for row in rows.all()]==['Clean in this window','Violation','Clean in this window']
                         assert page.locator('#platform').inner_text()=="FINITE WINDOWS · RECORDED DATA"
                         window_checks.append(dict(case=name,stage=stage,width=width,passed=True))
-                        if (name=="repaired" and width==1440 and stage in {"failure","candidate"}) or (width==390 and stage=="candidate"):
+                        if (name in {"repaired","multiple-readers"} and width==1440 and stage in {"failure","candidate"}) or (width==390 and stage=="candidate"):
                             page.screenshot(path=str(images/f"window-{name}-{stage}-{width}.png"),full_page=True)
                     page.get_by_role("button",name="Evidence & scope").click();assert page.locator('#scope-panel').is_visible()
                     page.keyboard.press("Escape");assert page.locator('#scope-panel').is_hidden()

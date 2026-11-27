@@ -121,6 +121,14 @@ documented MQTT behavior exposing an application-integration mismatch, not a
 new broker bug. Its automated execution is Linux; QNX scheduling evidence is
 listed separately above.
 
+For another service, supply publisher/receiver windows and run
+`interleave recovery-compare before.json candidate.json --contract contract.json --output runs/service-repair`.
+It checks the same workload and subscription context and creates an offline
+review. This establishes an **observed finite-window repair**, separate from
+the bounded native scheduling results. The concurrent-reader broker experiment
+checks retained state, event history and an unaffected subscription together;
+its prepared failures must identify exactly the affected reader.
+
 ## Why QNX
 
 QNX isolates services so a failed service can restart while the system keeps
