@@ -54,7 +54,10 @@ S-CORE registry fault never appeared in 1000 ordinary runs of the faulty build;
 Interleave found it on trial 5 and replayed it 20/20, using the same deployed
 binaries. The gateway race is the opposite: QNX's own scheduling exposed it in
 almost every ordinary run, so there Interleave adds a fixed witness and the
-bounded repair check, not discovery.
+bounded repair check, not discovery. The opt-in `qnx_wake_handoff_v1` order
+models QNX's hand-off of a released mutex to the woken worker; with it the
+gateway fails on its first, normal order while the registry still needs one
+forced switch, the same split the QNX runs showed (Linux processes so far).
 
 ## Why QNX
 

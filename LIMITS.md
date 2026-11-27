@@ -34,7 +34,12 @@ The default completion order continues the running worker. QNX can instead
 hand a released mutex straight to a woken waiter, so an order that real QNX
 scheduling produces may need a forced switch here: the gateway race passes
 Interleave's normal order but appears in almost every ordinary QNX run
-([measurements](docs/stress-baseline.md)).
+([measurements](docs/stress-baseline.md)). The opt-in process-backend policy
+`--completion-policy qnx_wake_handoff_v1` runs a worker that the previous grant
+made runnable next, at no switch cost. It approximates hand-off at checkpoint
+granularity and assumes the releasing worker needs the lock again, which is not
+always true. Measured so far only with Linux processes; recorded QNX acceptance
+evidence and the review use the default policy.
 
 Freshness means the correct publisher source and a sequence strictly above
 the publisher's captured watermark for that session. The ledger is independent

@@ -85,12 +85,20 @@ class Service:
         self.process.stdout.close()
 
 
+DEFAULT_POLICY = "continue_enabled_else_lowest_v1"
+# Opt-in: a runner that the previous grant made runnable runs next at no switch cost (QNX mutex hand-off).
+HANDOFF_POLICY = "qnx_wake_handoff_v1"
+
+
 class ProcessBackend:
-    completion_policy = "continue_enabled_else_lowest_v1"
+    completion_policy = DEFAULT_POLICY
     supports_fault_search = True
 
     def __init__(self, build_dir: Path, *, target: str | None = None, remote_dir: str | None = None,
-                 runners: tuple[str, str] | None = None):
+                 runners: tuple[str, str] | None = None, completion_policy: str | None = None):
+        if completion_policy not in {None, DEFAULT_POLICY, HANDOFF_POLICY}:
+            raise ValueError("Unsupported completion policy")
+        self.completion_policy = completion_policy or DEFAULT_POLICY
         self.build_dir = Path(build_dir)
         self.target = target
         self.remote_dir = remote_dir
@@ -153,7 +161,9 @@ class ProcessBackend:
             # this startup allowance never changes the campaign's trial limit.
             metadata = session.request("describe", timeout=120 if self.target else 30)["metadata"]
             if (metadata.get("platform") != self.platform or metadata.get("variant") != campaign.variant
-                    or metadata.get("completion_policy") != self.completion_policy
+                    or metadata.get("completion_policy") != DEFAULT_POLICY
+                    or (self.completion_policy != DEFAULT_POLICY
+                        and self.completion_policy not in metadata.get("completion_policies", []))
                     or not re.fullmatch(r"[0-9a-f]{64}", metadata.get("runner_sha256", ""))
                     or not isinstance(metadata.get("source_manifest"), dict)):
                 raise ValueError("Target runner identity or source provenance mismatch")
@@ -207,6 +217,7 @@ class ProcessBackend:
             raise ValueError("Target runner lacks the required sampling policy; rebuild and deploy it")
         policy = self.completion_policy if sampling_seed is None else POLICY
         extra = {} if sampling_seed is None else {"sampling_seed": sampling_seed}
+        request_policy = {"completion_policy": policy} if policy == HANDOFF_POLICY else {}
         started = time.perf_counter()
         trial_id = secrets.randbits(63) + 1
         transport_error = None
@@ -214,7 +225,8 @@ class ProcessBackend:
             response = session.request("trial", timeout=campaign.trial_timeout + 5,
                 scenario=campaign.scenario, contract=campaign.contract, trial_id=trial_id,
                 bound=bound, max_grants=campaign.max_grants, max_restarts=campaign.max_restarts,
-                restart_at=restart_at, constraints=constraints, timeout_ms=max(100, int(campaign.trial_timeout * 1000)), **extra)
+                restart_at=restart_at, constraints=constraints, timeout_ms=max(100, int(campaign.trial_timeout * 1000)),
+                **extra, **request_policy)
             trial = response["trial"]
         except (TimeoutError, ValueError) as error:
             session.close()

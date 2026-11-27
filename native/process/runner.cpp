@@ -100,6 +100,8 @@ class Trial {
     std::optional<Sampler> sampler_;
     int running_ = -1, previous_ = -1;
     unsigned preemptions_ = 0;
+    bool handoff_ = false, wake_known_ = false;
+    std::vector<unsigned> last_enabled_;
     bool restarted_ = false, observer_ready_ = false;
     json result_;
     pid_t coid_old_pid_ = 0, coid_new_pid_ = 0;
@@ -185,6 +187,7 @@ class Trial {
             actors_[actor].pending.reset(); server_.retire(actor);
         }
         if (previous_ == 0 || previous_ == 1) previous_ = -1;
+        wake_known_ = false;  // a replacement process is new, not woken by the previous grant
         pid_t replacement = spawn("gateway", {0, 1}, 2);
         result_["fault_decisions"].push_back({{"action", "restart"}, {"placement_grant", restart_at_},
             {"preemption_cost", 0}, {"retired_incarnation", 1}, {"replacement_incarnation", 2},
@@ -320,6 +323,12 @@ public:
                     "invalid_sampling_manifest");
             sampler_.emplace(request_["sampling_seed"].get<std::uint64_t>());
         }
+        if (request_.contains("completion_policy")) {
+            require(request_["completion_policy"] == CompletionPolicy || request_["completion_policy"] == HandoffPolicy,
+                    "unsupported_completion_policy");
+            require(!sampler_, "invalid_sampling_manifest");
+            handoff_ = request_["completion_policy"] == HandoffPolicy;
+        }
         for (auto item = request_["constraints"].begin(); item != request_["constraints"].end(); ++item) {
             unsigned index = static_cast<unsigned>(std::stoul(item.key()));
             require(std::to_string(index) == item.key() && index < depth_, "invalid_constraint_index");
@@ -327,7 +336,7 @@ public:
         }
         result_ = {{"schema_version", 1}, {"platform", Platform}, {"control_transport", ControlTransport},
             {"scenario", request_["scenario"]}, {"variant", application_.variant}, {"status", "complete"},
-            {"trial_id", trial_}, {"completion_policy", CompletionPolicy}, {"restart_kind", "process"},
+            {"trial_id", trial_}, {"completion_policy", handoff_ ? HandoffPolicy : CompletionPolicy}, {"restart_kind", "process"},
             {"restarts", 0}, {"fault_decisions", json::array()}, {"decisions", json::array()},
             {"observations", {{"publications", json::array()}, {"publisher_boundaries", json::array()},
                                {"consumer_samples", json::array()}}},
@@ -380,11 +389,20 @@ public:
                 if (enabled_actors.empty()) { result_["status"] = "unsupported_block"; break; }
                 bool previous_enabled = previous_ >= 0 && std::find(enabled_actors.begin(), enabled_actors.end(),
                                                                  static_cast<unsigned>(previous_)) != enabled_actors.end();
-                for (unsigned actor : enabled_actors) {
-                    unsigned cost = previous_enabled && actor != static_cast<unsigned>(previous_) ? 1u : 0u;
-                    if (preemptions_ + cost <= bound_) choices.push_back(actor);
-                }
-                unsigned chosen = previous_enabled ? static_cast<unsigned>(previous_) : choices.front();
+                // Woken: runnable now, not runnable at the previous decision, and not the actor that just ran.
+                std::vector<unsigned> woken;
+                if (handoff_ && wake_known_)
+                    for (unsigned actor : enabled_actors)
+                        if (static_cast<int>(actor) != previous_ &&
+                            std::find(last_enabled_.begin(), last_enabled_.end(), actor) == last_enabled_.end())
+                            woken.push_back(actor);
+                auto is_woken = [&](unsigned actor) { return std::find(woken.begin(), woken.end(), actor) != woken.end(); };
+                auto switch_cost = [&](unsigned actor) {
+                    return previous_enabled && actor != static_cast<unsigned>(previous_) && !is_woken(actor) ? 1u : 0u;
+                };
+                for (unsigned actor : enabled_actors)
+                    if (preemptions_ + switch_cost(actor) <= bound_) choices.push_back(actor);
+                unsigned chosen = !woken.empty() ? woken.front() : previous_enabled ? static_cast<unsigned>(previous_) : choices.front();
                 if (sampler_) chosen = choices[sampler_->index(static_cast<unsigned>(choices.size()))];
                 auto constraint = constraints_.find(static_cast<unsigned>(result_["decisions"].size()));
                 if (constraint != constraints_.end()) {
@@ -393,7 +411,7 @@ public:
                         result_["status"] = "invalid_schedule"; break;
                     }
                 }
-                if (previous_enabled && chosen != static_cast<unsigned>(previous_)) ++preemptions_;
+                preemptions_ += switch_cost(chosen);
                 Received received = *actors_[chosen].pending;
                 server_.reply(received);
                 result_["decisions"].push_back({{"actor", chosen}, {"checkpoint", point_name(received.frame.point)},
@@ -401,6 +419,8 @@ public:
                     {"incarnation", received.frame.incarnation}, {"occurrence", received.frame.occurrence},
                     {"enabled", enabled_actors}, {"choices", choices}, {"preemptions", preemptions_},
                     {"selection", sampler_ ? "random_policy" : constraint == constraints_.end() ? "completion_policy" : "constraint"}});
+                if (handoff_) result_["decisions"].back()["woken"] = woken;
+                last_enabled_ = enabled_actors; wake_known_ = true;
                 actors_[chosen].pending.reset();
                 running_ = previous_ = static_cast<int>(chosen);
             }
@@ -449,6 +469,7 @@ json describe(const std::string& executable, const Application& application) {
         {"source_manifest", json::parse(application.source_manifest)}, {"compiler", __VERSION__},
         {"system", os.sysname}, {"release", os.release}, {"architecture", os.machine},
         {"profiles", application.profiles}, {"sampling_policy", SamplingPolicy},
+        {"completion_policies", {CompletionPolicy, HandoffPolicy}},
         {"capabilities", {"checkpoint-control", "separate-processes", "seeded-eligible-actor-sampling"}}};
 }
 }  // namespace
@@ -483,7 +504,8 @@ int interleave::process::run_application(int argc, char** argv, const Applicatio
                 require(line.size() <= 65536, "manifest_too_large");
                 json request = json::parse(line);
                 exact_keys(request, {"schema_version", "request_id", "command", "scenario", "contract", "trial_id",
-                    "bound", "max_grants", "max_restarts", "restart_at", "constraints", "timeout_ms", "sampling_seed"});
+                    "bound", "max_grants", "max_restarts", "restart_at", "constraints", "timeout_ms", "sampling_seed",
+                    "completion_policy"});
                 require(request.at("schema_version").is_number_integer() && request["schema_version"] == 1 &&
                         request.at("request_id").is_number_unsigned(), "unsupported_manifest_identity");
                 response["request_id"] = request["request_id"];

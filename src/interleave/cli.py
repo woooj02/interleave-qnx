@@ -32,6 +32,10 @@ def main(argv=None) -> int:
     parser.add_argument("--remote-dir", help="Absolute target directory containing the runner binaries")
     parser.add_argument("--runners", nargs=2, metavar=("FAULTY", "FIXED"),
                         help="Executable basenames for process run/replay/benchmark/compare-schedulers")
+    parser.add_argument("--completion-policy", choices=["continue_enabled_else_lowest_v1", "qnx_wake_handoff_v1"],
+                        help="Process backends: order of unconstrained grants (default continue_enabled_else_lowest_v1; "
+                             "qnx_wake_handoff_v1 runs a newly woken worker next, like QNX mutex hand-off). "
+                             "Replay uses the witness policy")
     commands = parser.add_subparsers(dest="command", required=True)
     quick = commands.add_parser("quickstart", help="Build, find, replay, verify the repair, and open the review")
     quick.add_argument("--output", type=Path, required=True)
@@ -201,10 +205,16 @@ def main(argv=None) -> int:
             raise ValueError("SSH options require the qnx-ssh backend")
         if selected == "threaded" and args.runners:
             raise ValueError("--runners requires the process or qnx-ssh backend")
+        policy = witness.get("completion_policy") if witness and args.command == "replay" else args.completion_policy
+        if witness and args.completion_policy and args.completion_policy != policy:
+            raise ValueError("Replay uses the witness completion policy")
+        if selected == "threaded" and policy not in {None, "continue_enabled_else_lowest_v1"}:
+            raise ValueError("The hand-off completion policy requires the process or qnx-ssh backend")
         if args.command in {"run", "replay"}:
             progress.note("Preparing the runner and checking execution identities")
         backend = (LocalBackend(args.build_dir) if selected == "threaded" else
-                   ProcessBackend(args.build_dir, target=args.target, remote_dir=args.remote_dir, runners=args.runners))
+                   ProcessBackend(args.build_dir, target=args.target, remote_dir=args.remote_dir, runners=args.runners,
+                                  completion_policy=policy))
         if args.command == "benchmark":
             result = benchmark(backend, args.scenario, args.runs, args.warmup, args.output)
             print(json.dumps({key: value for key, value in result.items() if key != "trials"}))

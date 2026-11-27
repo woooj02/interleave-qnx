@@ -22,6 +22,9 @@ namespace interleave::process {
 using Clock = std::chrono::steady_clock;
 constexpr unsigned ProtocolVersion = 1;
 constexpr const char* CompletionPolicy = "continue_enabled_else_lowest_v1";
+// Opt-in: an actor that the previous grant made runnable runs next at no switch cost, approximating QNX
+// handing a released mutex to a woken equal-priority waiter. Not used by recorded acceptance evidence.
+constexpr const char* HandoffPolicy = "qnx_wake_handoff_v1";
 constexpr int ControlMilliseconds = 3000;
 enum class Kind : unsigned { Arrival = 1, Done, Observation, Grant };
 enum class Event : unsigned { None, Published, Boundary, Consumed };

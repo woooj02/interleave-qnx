@@ -105,6 +105,22 @@ the bounded repair check, not discovery. The excluded smoke check saw the
 repaired build deliver fresh data with no stale sample in 3 of 3 runs, and Linux
 runs saw 0 stale in 400; there is no completed repaired QNX cohort.
 
+**Follow-up, a hand-off order.** The opt-in process-backend policy
+`qnx_wake_handoff_v1` runs a worker woken by the previous grant next, at no
+switch cost. Run afterwards with Linux processes (not QNX), the default campaigns give:
+
+| Campaign | Default order | Hand-off order |
+| --- | --- | --- |
+| Gateway, faulty | k=0 clean (5 trials), fails at k=1, trial 8 | fails on trial 1, the normal order |
+| Gateway, repaired | clean through k=2, 45 trials | clean through k=2, 60 trials |
+| Registry, faulty | k=0 clean, fails at k=1, trial 5 | k=0 clean, fails at k=1, trial 5 |
+| Registry, repaired | clean through k=2, 22 trials | clean through k=2, 22 trials |
+
+The hand-off order reproduces the split above: the gateway race is the normal
+order, the registry race still needs a forced switch. In the failing trace the
+forwarder, woken when activation makes the session ready, runs before the
+cursor is installed. The policy's witness replayed 10/10 with Linux processes.
+
 **Harness defect, not fixed:** after a gateway is killed while waiting, QNX
 sometimes returns `EINVAL` from the shared mutex or condition variable (4–8% of
 runs), and twice the guest stopped answering. Giving the gateway its own

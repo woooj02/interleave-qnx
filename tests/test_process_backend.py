@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from interleave.cli import main
-from interleave.engine import Campaign, explore, reduce_failure, replay_witness
+from interleave.engine import Campaign, explore, make_witness, reduce_failure, replay_witness
 from interleave.process_backend import ProcessBackend, ssh_command
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +81,43 @@ def test_process_repairs_complete_bounded_campaign(scenario, orders, process_bac
     assert result["status"] == "clean_within_bounds"
     assert result["total_trials"] == orders
     assert all(scope["status"] == "complete" for level in result["levels"] for scope in level["placements"])
+
+
+@pytest.fixture(scope="module")
+def handoff_backend():
+    with ProcessBackend(ROOT / "build", completion_policy="qnx_wake_handoff_v1") as backend:
+        yield backend
+
+
+def test_wake_handoff_policy_matches_ordinary_qnx_scheduling(handoff_backend):
+    # Gateway: a woken forwarder runs before activation installs its cursor, so the normal order already fails,
+    # as ordinary QNX runs did. Registry: the race still needs a forced switch (0 failures in 1000 QNX runs).
+    gateway = explore(Campaign("gateway", "faulty"), handoff_backend)
+    assert gateway["completion_policy"] == "qnx_wake_handoff_v1"
+    assert gateway["status"] == "failure" and gateway["failure"]["bound"] == 0 and gateway["failure"]["trial_number"] == 1
+    assert not gateway.get("search_necessity_gate")
+    decisions = gateway["failure"]["trial"]["decisions"]
+    assert decisions[0]["woken"] == [] and decisions[0]["selection"] == "completion_policy"
+    woken = [i for i, d in enumerate(decisions) if d["woken"] and d["actor"] == d["woken"][0]]
+    assert any(decisions[i]["actor"] == 1 and decisions[i - 1]["actor"] == 0 for i in woken)
+    assert all(d["preemptions"] == 0 for d in decisions)
+    registry = explore(Campaign("registry", "faulty"), handoff_backend)
+    assert registry["failure"]["bound"] == 1 and registry["search_necessity_gate"]
+    for scenario in ("gateway", "registry"):
+        assert explore(Campaign(scenario, "fixed"), handoff_backend)["status"] == "clean_within_bounds"
+
+
+def test_wake_handoff_witness_replays_under_its_own_policy(handoff_backend, process_backend):
+    campaign = Campaign("gateway", "faulty")
+    result = explore(campaign, handoff_backend)
+    result["reduction"] = reduce_failure(campaign, handoff_backend, result["failure"])
+    witness = make_witness(result)
+    assert witness["completion_policy"] == "qnx_wake_handoff_v1"
+    assert replay_witness(witness, handoff_backend, 3)["reproduction_rate"] == "3/3"
+    with pytest.raises(ValueError, match="completion policy"):
+        replay_witness(witness, process_backend, 1)
+    with pytest.raises(ValueError, match="Unsupported completion policy"):
+        ProcessBackend(ROOT / "build", completion_policy="fifo")
 
 
 def test_fault_domain_must_finish_before_a_higher_bound(process_backend):
