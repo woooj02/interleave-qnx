@@ -92,6 +92,29 @@ repository's automated Mosquitto experiment runs on **Linux**, not QNX. The
 independent broker integration must not be counted as native QNX execution.
 Native QNX evidence belongs to the separate scheduling/restart campaigns.
 
+The pinned QNX-maintained source can also be built without changing its broker
+code. Host CI builds that revision and repeats both experiments, in addition to
+the distribution broker checks. For a licensed SDP 8 x86_64 installation:
+
+```sh
+python examples/mqtt/build_qnx.py --sdk-root .cache/qnx800 --output build-qnx-mosquitto
+export INTERLEAVE_SSH_CONFIG=.cache/qnx-native/ssh/config
+python examples/mqtt/qnx_recovery.py --target interleave-native \
+  --binary build-qnx-mosquitto/src/mosquitto --output runs/mqtt-qnx
+```
+
+The native command requires an already running private QNX 8 guest and official
+host MQTT clients. It verifies the target identity, pinned broker bytes and
+version, stages upstream licenses, and uses private SSH forwarding to a guest
+loopback listener. Only its own broker, tunnel and scratch directories are
+managed. It does not modify an installed broker or host configuration. The
+minimal build omits TLS and plugins for this isolated component test; it is not
+a production configuration. Keep compiler jobs at one and apply the machine's
+CPU/temperature limits before compiling or starting a guest.
+
+Native execution of this new broker path is **under acceptance**. A cross-build
+receipt or successful Linux experiment alone must not be counted as QNX execution.
+
 The expected behavior follows the official
 [subscriber options](https://mosquitto.org/man/mosquitto_sub-1.html) and
 [persistence configuration](https://mosquitto.org/man/mosquitto-conf-5.html).

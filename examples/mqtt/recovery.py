@@ -81,15 +81,16 @@ class Lines:
         raise RuntimeError("MQTT observation deadline expired")
 
 
-def exercise(output):
+def exercise(output, *, runtime=None):
     executables = {name: shutil.which(name) for name in ("mosquitto", "mosquitto_pub", "mosquitto_sub")}
-    if not all(executables.values()):
+    required=("mosquitto_pub", "mosquitto_sub") if runtime else executables
+    if not all(executables[name] for name in required):
         raise ValueError("Install Mosquitto 2.x and its official command-line clients first")
-    version = subprocess.run([executables["mosquitto"], "-h"], text=True, capture_output=True, timeout=5).stdout.splitlines()[0]
+    version = runtime.source["broker"] if runtime else subprocess.run([executables["mosquitto"], "-h"], text=True, capture_output=True, timeout=5).stdout.splitlines()[0]
     if not version.startswith("mosquitto version 2."):
         raise ValueError("This example requires Mosquitto 2.x (loopback-only -p listener)")
     prepare_empty_directory(output)
-    source = dict(kind="independent-service-experiment", system=platform.system(), broker=version,
+    source = runtime.source if runtime else dict(kind="independent-service-experiment", system=platform.system(), broker=version,
                   broker_sha256=hashlib.sha256(Path(executables["mosquitto"]).read_bytes()).hexdigest(),
                   scope="Unmodified broker, graceful restart, finite retained-value workload. No systematic scheduling or new broker defect is claimed.")
     with tempfile.TemporaryDirectory(prefix="interleave-mqtt-") as directory:
@@ -104,6 +105,8 @@ def exercise(output):
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
         broker = [executables["mosquitto"], "-c", str(config), "-p", str(port)]
+        def running():
+            return runtime.running(root,config,port) if runtime else child(broker)
         common = ["-h", "127.0.0.1", "-p", str(port), "-t", "interleave/recovery", "-q", "1"]
         publications = []
 
@@ -118,14 +121,14 @@ def exercise(output):
             if process.poll() is not None:
                 raise RuntimeError("Owned broker failed during startup")
 
-        with child(broker) as process:
+        with running() as process:
             ready(process)
             for sequence in (9, 10, 11):
                 publish(sequence)
         if not (root / "mosquitto.db").is_file():
             raise RuntimeError("Graceful broker stop did not persist the workload")
 
-        with child(broker) as process:
+        with running() as process:
             ready(process)
             # Debug SUBACK is a registration barrier, not an arbitrary startup sleep.
             with child([executables["mosquitto_sub"], *common, "-d", "-C", "2", "-W", "10"], env=client_environment, terminal=True) as retained, \

@@ -53,6 +53,11 @@ jobs:
         run: python examples/mqtt/recovery.py --output "$RUNNER_TEMP/mqtt-recovery"
       - name: Verify queued-event repair and subscription continuity
         run: python examples/mqtt/event_recovery.py --output "$RUNNER_TEMP/mqtt-events"
+      - name: Verify the unchanged QNX-maintained broker on Linux
+        run: |
+          python examples/mqtt/build_qnx.py --output "$RUNNER_TEMP/pinned-broker"
+          PATH="$RUNNER_TEMP/pinned-broker/src:$PATH" python examples/mqtt/recovery.py --output "$RUNNER_TEMP/pinned-mqtt-recovery"
+          PATH="$RUNNER_TEMP/pinned-broker/src:$PATH" python examples/mqtt/event_recovery.py --output "$RUNNER_TEMP/pinned-mqtt-events"
   contract-ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -30,7 +30,7 @@ def consume(lines, rows, *, until=None, count=None):
             return
 
 
-def capture(executables, source, *, durable):
+def capture(executables, source, *, durable, runtime=None):
     publications, recovered = [], []
     with tempfile.TemporaryDirectory(prefix="interleave-events-") as directory:
         root = Path(directory)
@@ -43,6 +43,8 @@ def capture(executables, source, *, durable):
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
         broker = [executables["mosquitto"], "-c", str(config), "-p", str(port)]
+        def running():
+            return runtime.running(root,config,port) if runtime else child(broker)
         common = ["-h", "127.0.0.1", "-p", str(port), "-t", "interleave/events", "-q", "1"]
 
         def publish(sequence, retained=False):
@@ -54,7 +56,7 @@ def capture(executables, source, *, durable):
         def ready(process):
             Lines(process).until(lambda line: "mosquitto version " in line and line.endswith(" running"))
 
-        with child(broker) as process:
+        with running() as process:
             ready(process)
             publish(8, retained=True)
             # Establish the durable subscription at publisher cut 8. The initial
@@ -73,7 +75,7 @@ def capture(executables, source, *, durable):
         if not (root / "mosquitto.db").is_file():
             raise RuntimeError("The owned broker did not persist its session state")
 
-        with child(broker) as process:
+        with running() as process:
             ready(process)
             arguments = [executables["mosquitto_sub"], *common, "-i", "event-reader", "-R", "-d",
                          "-C", "4" if durable else "1", "-W", "10"]
@@ -102,19 +104,20 @@ def capture(executables, source, *, durable):
                                 scope="Logical subscription established at cut 8; initial retained cursor read excluded from assessed recovery deliveries. Graceful broker restart, then finite receiver completion."))
 
 
-def exercise(output):
+def exercise(output, *, runtime=None):
     executables = {name: shutil.which(name) for name in ("mosquitto", "mosquitto_pub", "mosquitto_sub")}
-    if not all(executables.values()):
+    required=("mosquitto_pub", "mosquitto_sub") if runtime else executables
+    if not all(executables[name] for name in required):
         raise ValueError("Install Mosquitto 2.x and its official clients first")
-    version = subprocess.run([executables["mosquitto"], "-h"], text=True, capture_output=True, timeout=5).stdout.splitlines()[0]
+    version = runtime.source["broker"] if runtime else subprocess.run([executables["mosquitto"], "-h"], text=True, capture_output=True, timeout=5).stdout.splitlines()[0]
     if not version.startswith("mosquitto version 2."):
         raise ValueError("This experiment requires Mosquitto 2.x")
     prepare_empty_directory(output)
-    source = dict(kind="independent-durable-service-experiment", system=platform.system(), broker=version,
+    source = runtime.source if runtime else dict(kind="independent-durable-service-experiment", system=platform.system(), broker=version,
                   broker_sha256=hashlib.sha256(Path(executables["mosquitto"]).read_bytes()).hexdigest())
     observations = {}
     for name, durable in (("reference", True), ("reset", False), ("repaired", True)):
-        observations[name] = capture(executables, source, durable=durable)
+        observations[name] = capture(executables, source, durable=durable, runtime=runtime)
         (output / f"{name}.json").write_text(json.dumps(observations[name], indent=2)+"\n")
     contracts = {}
     for name, semantics, isolated in (("history", "buffered-events", False), ("fresh", "fresh-events", False),
@@ -140,6 +143,12 @@ def exercise(output):
             raise RuntimeError(f"Unexpected contract result for {label}: {code}")
         assessment = json.loads((output / label / "recovery.json").read_text())
         outcomes[label] = dict(status=assessment["status"], rules=sorted({v["rule"] for v in assessment["violations"]}))
+    for name in ("history","continuity"):
+        arguments=["recovery-compare",str(output/"reset.json"),str(output/"repaired.json"),
+                   "--contract",str(output/f"{name}-contract.json"),"--output",str(output/f"repair-{name}")]
+        if name=="continuity":arguments.extend(["--reference",str(output/"reference.json")])
+        if interleave(arguments)!=0:
+            raise RuntimeError("The public comparison did not establish the observed "+name+" repair")
     summary = dict(provenance=source,
                    versions={name:[row["sequence"] for row in value["consumer"]["deliveries"]] for name,value in observations.items()},
                    publisher_cuts={name:value["publisher"]["sessions"][0]["watermark"] for name,value in observations.items()},

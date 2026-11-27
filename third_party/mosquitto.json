@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/qnx-ports/mosquitto",
+  "revision": "35aa903edcceedc2c8010c4c47c7a316a89c9725",
+  "version": "2.0.15",
+  "archive_sha256": "e2a3dbc97d819b9e0db82a9ffabb595effae7485a436baf9351722109911e46a",
+  "license": "EPL-2.0 OR BSD-3-Clause",
+  "license_files": ["LICENSE.txt", "epl-v20", "edl-v10"],
+  "purpose": "Unmodified QNX-maintained broker for finite recovery integration tests; not a new broker defect or a production broker configuration.",
+  "build_instructions": "https://github.com/qnx-ports/build-files/tree/main/ports/mosquitto"
+}
