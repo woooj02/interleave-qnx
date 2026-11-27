@@ -66,12 +66,15 @@ def check(output):
                 errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
                 page.goto((quickstart/"review/index.html").resolve().as_uri())
                 page.get_by_role("heading",level=1).wait_for()
-                assert "is not after" in page.locator('.fact-relation').inner_text()
-                for stage in ("failure","search","reduce","replay","repair","registry"):
+                assert "Unchanged upstream code" in page.get_by_role("heading",level=1).inner_text()
+                assert page.locator('.fact-relation').inner_text().startswith("Trial ")
+                for stage in ("registry","failure","search","reduce","replay","repair"):
                     page.locator(f'button.nav-item[data-stage="{stage}"]').click()
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),f"Quickstart overflow: {stage}/{width}"
+                    if stage=="failure":
+                        assert "is not after" in page.locator('.fact-relation').inner_text()
                     quickstart_checks.append(dict(stage=stage,width=width,passed=True))
-                    if stage=="failure" and width in {1440,390}:
+                    if stage in {"registry","failure"} and width in {1440,390}:
                         page.screenshot(path=str(images/f"quickstart-{stage}-{width}.png"),full_page=True)
                 assert not errors,errors
                 page.close()
