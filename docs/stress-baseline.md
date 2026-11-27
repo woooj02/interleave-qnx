@@ -23,7 +23,7 @@ turned off: removing the controller changes how the workers hand over data, so
 "the same binary without control" would not be the same workload. The defect,
 the repair and the freshness rule are the same.
 
-**Cohorts, in this order, one fresh guest boot, results reported whatever they are:**
+**Cohorts, results reported whatever they are:**
 
 | Cohort | Build | Runs | Purpose |
 | --- | --- | --- | --- |
@@ -38,6 +38,16 @@ showed the busy cohort takes about 8 s per run at the 5% quota, so it is cut
 from 1000 to 100 runs. The smoke check also saw 3 of 3 ordinary faulty runs go
 stale; that is why its counts are kept out of the results. All attempts remain
 under `runs/` with their thermal receipts.
+
+**Amendment 2, after attempt 3 (counts not used):** attempt 3 stopped at the
+temperature limit after two batches, and 12 of its 200 runs ended in a harness
+error: QNX returned `EINVAL` from the shared condition variable after a gateway
+was killed while waiting on it. The program now gives the gateway its own
+condition variable and recreates it before the replacement starts. Each cohort
+now runs on its own fresh guest boot, so a temperature stop discards only that
+cohort's attempt; attempts are never pooled. Attempt 3's partial counts (stale
+in 96 of the 100 positive-control runs and 92 of the first 100 ordinary faulty
+runs) are kept under `runs/` and are not used below.
 
 **Environment:** QNX 8.0 x86_64 under QEMU/KVM, one guest vCPU, the guest held
 to 5% of one host core, the strict temperature guard (start below 62 °C, stop at

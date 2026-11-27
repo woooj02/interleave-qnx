@@ -37,7 +37,9 @@ constexpr uint32_t Source = 7, RingSize = 256, LogSize = 4096, AfterCapture = 5,
 struct Delivered { uint32_t sequence, source, session; };
 struct Shared {
     pthread_mutex_t mutex;
-    pthread_cond_t changed;
+    // Each waiting role has its own condition variable. A killed gateway can leave its own condition variable
+    // unusable (seen on QNX as EINVAL, and as a hang with glibc), so it is recreated before the replacement starts.
+    pthread_cond_t consumer_changed, gateway_changed;
     uint32_t ring[RingSize];  // ring[sequence % RingSize] == sequence while retained
     uint32_t last;            // last published sequence
     uint32_t requested_session, boundary, boundary_session, publisher_done;
@@ -56,11 +58,10 @@ void recover(int result) {
 }
 void lock() { recover(pthread_mutex_lock(&shared->mutex)); }
 void unlock() { pthread_mutex_unlock(&shared->mutex); }
-void broadcast() { pthread_cond_broadcast(&shared->changed); }
+void broadcast() { pthread_cond_broadcast(&shared->consumer_changed); pthread_cond_broadcast(&shared->gateway_changed); }
 // Waits up to 5 s for a change; a timeout is recorded and makes the run an execution error, never a pass.
-// -DPOLL_WAIT replaces the condition wait with a 50 us sleep. glibc's process-shared condition variables can hang
-// a later broadcast after a waiter is killed, so Linux sanity builds use it; QNX builds keep the condition wait.
-bool wait_change() {
+// -DPOLL_WAIT replaces the condition wait with a 50 us sleep (an optional variant, not used for the QNX cohorts).
+bool wait_change(pthread_cond_t* changed) {
 #ifdef POLL_WAIT
     static thread_local unsigned polls = 0;
     unlock();
@@ -72,7 +73,7 @@ bool wait_change() {
     timespec until{};
     clock_gettime(CLOCK_MONOTONIC, &until);
     until.tv_sec += 5;
-    int result = pthread_cond_timedwait(&shared->changed, &shared->mutex, &until);
+    int result = pthread_cond_timedwait(changed, &shared->mutex, &until);
     recover(result);
     if (result == ETIMEDOUT) { ++shared->timeouts; return false; }
     return true;
@@ -103,7 +104,7 @@ void publisher(unsigned think_us) {
 void consumer() {
     lock();
     while (true) {
-        while (!shared->packet_pending && !shared->shutdown) wait_change();
+        while (!shared->packet_pending && !shared->shutdown) wait_change(&shared->consumer_changed);
         if (!shared->packet_pending) break;
         if (shared->log_count < LogSize)
             shared->log[shared->log_count++] = {shared->packet_sequence, shared->packet_source, shared->packet_session};
@@ -126,10 +127,10 @@ void* forwarder(void*) {
     while (true) {
         uint32_t sample = 0;
         while (!(shared->ready && ((sample = next_sample()) || shared->publisher_done)) && !shared->shutdown) {
-            if (!wait_change()) break;
+            if (!wait_change(&shared->gateway_changed)) break;
         }
         if (!sample) break;
-        while (shared->packet_pending && !shared->shutdown) { if (!wait_change()) break; }
+        while (shared->packet_pending && !shared->shutdown) { if (!wait_change(&shared->gateway_changed)) break; }
         if (shared->shutdown) break;
         shared->packet_sequence = sample;
         shared->packet_source = shared->source;
@@ -147,7 +148,7 @@ void* activation(void*) {
     uint32_t session = shared->session;
     shared->requested_session = session;
     broadcast();
-    while (shared->boundary_session != session) { if (!wait_change()) { unlock(); return nullptr; } }
+    while (shared->boundary_session != session) { if (!wait_change(&shared->gateway_changed)) { unlock(); return nullptr; } }
     uint32_t boundary = shared->boundary;
     if (Fixed) {
         shared->source = Source;
@@ -182,6 +183,15 @@ void gateway(uint32_t incarnation) {
     pthread_join(forward, nullptr);
 }
 
+void init_condition(pthread_cond_t* condition) {
+    pthread_condattr_t attributes;
+    pthread_condattr_init(&attributes);
+    pthread_condattr_setpshared(&attributes, PTHREAD_PROCESS_SHARED);
+    pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC);
+    pthread_cond_init(condition, &attributes);
+    pthread_condattr_destroy(&attributes);
+}
+
 template <typename F> pid_t spawn(F body) {
     pid_t pid = fork();
     if (pid == 0) { body(); std::_Exit(0); }
@@ -205,11 +215,8 @@ Outcome run_once(unsigned kill_us, unsigned think_us) {
     pthread_mutexattr_setpshared(&mutex_attributes, PTHREAD_PROCESS_SHARED);
     pthread_mutexattr_setrobust(&mutex_attributes, PTHREAD_MUTEX_ROBUST);
     pthread_mutex_init(&shared->mutex, &mutex_attributes);
-    pthread_condattr_t condition_attributes;
-    pthread_condattr_init(&condition_attributes);
-    pthread_condattr_setpshared(&condition_attributes, PTHREAD_PROCESS_SHARED);
-    pthread_condattr_setclock(&condition_attributes, CLOCK_MONOTONIC);
-    pthread_cond_init(&shared->changed, &condition_attributes);
+    init_condition(&shared->consumer_changed);
+    init_condition(&shared->gateway_changed);
 
     pid_t consumer_pid = spawn(consumer);
     pid_t publisher_pid = spawn([think_us] { publisher(think_us); });
@@ -218,6 +225,10 @@ Outcome run_once(unsigned kill_us, unsigned think_us) {
     kill(first, SIGKILL);  // process replacement: shared memory and the other services survive
     int status = 0;
     waitpid(first, &status, 0);
+    lock();
+    std::memset(&shared->gateway_changed, 0, sizeof(shared->gateway_changed));
+    init_condition(&shared->gateway_changed);  // only the dead gateway waited on it
+    unlock();
     pid_t replacement = spawn([] { gateway(2); });
     Outcome outcome;
     waitpid(replacement, &status, 0);
@@ -242,7 +253,8 @@ Outcome run_once(unsigned kill_us, unsigned think_us) {
     for (uint32_t i = 0; i < shared->log_count; ++i)
         if (shared->log[i].session == 2 && shared->log[i].source == Source && shared->log[i].sequence > shared->boundary) ++fresh;
     outcome.no_fresh = fresh == 0;
-    pthread_cond_destroy(&shared->changed);
+    pthread_cond_destroy(&shared->consumer_changed);
+    pthread_cond_destroy(&shared->gateway_changed);
     pthread_mutex_destroy(&shared->mutex);
     return outcome;
 }
