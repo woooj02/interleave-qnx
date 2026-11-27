@@ -71,6 +71,7 @@ jobs:
       - run: python tools/fetch_dependencies.py
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
       - run: cmake --build build --parallel 1
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mosquitto mosquitto-clients
       - name: Check actual repaired, incomplete and missing-event views
         run: python tools/check_contract_review.py --output "$RUNNER_TEMP/contract-ui"
       - name: Retain temporary engineering screenshots

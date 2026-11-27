@@ -3,6 +3,7 @@
 import argparse
 import json
 import shutil
+import sys
 from pathlib import Path
 from interleave.artifacts import prepare_empty_directory
 from interleave.cli import main
@@ -36,7 +37,21 @@ def check(output):
     (missing_receipt/"before/replay.json").unlink()  # Test-only copy; original measured evidence stays intact.
     write_contract_review(missing_receipt/"before/report.json",output/"repaired/candidate/report.json",missing_receipt/"review")
     cases["unreplayed"]=missing_receipt/"review/index.html"
+    sys.path.insert(0,str(ROOT/"examples/mqtt"))
+    from recovery import exercise as mqtt_exercise
+    service=output/"service";mqtt_exercise(service)
+    window_cases={"repaired":service/"repair/review/index.html"}
+    for name,candidate,expected in (("unfixed",service/"retained.json",1),("incompatible",service/"changed-input.json",2)):
+        if name=="incompatible":
+            changed=json.loads((service/"fresh.json").read_text())
+            changed["publisher"]["publications"][0]["value"]=-1
+            changed["provenance"]["kind"]="test-only changed-input control"
+            candidate.write_text(json.dumps(changed))
+        folder=service/name
+        assert main(["recovery-compare",str(service/"retained.json"),str(candidate),"--contract",str(service/"live-events-contract.json"),"--output",str(folder)])==expected
+        window_cases[name]=folder/"review/index.html"
     checks=[]
+    window_checks=[]
     with sync_playwright() as p:
         browser=p.chromium.launch()
         try:
@@ -90,12 +105,35 @@ def check(output):
                     assert page.locator('button.nav-item[data-stage="search"]').get_attribute("aria-selected")=="true"
                     assert not errors,errors
                     page.close()
+            for name,path in window_cases.items():
+                for width,height in ((1440,1000),(1024,900),(390,844)):
+                    page=browser.new_page(viewport=dict(width=width,height=height),reduced_motion="reduce")
+                    errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
+                    page.goto(path.resolve().as_uri())
+                    page.get_by_role("heading",level=1).wait_for()
+                    for stage in ("failure","candidate","policy"):
+                        page.locator(f'button.nav-item[data-stage="{stage}"]').click()
+                        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),f"Window overflow: {name}/{stage}/{width}"
+                        if stage=="candidate":
+                            assert ("passes this observation window" in page.get_by_role("heading",level=1).inner_text())==(name=="repaired")
+                        assert page.locator('#platform').inner_text()=="FINITE WINDOWS · RECORDED DATA"
+                        window_checks.append(dict(case=name,stage=stage,width=width,passed=True))
+                        if (name=="repaired" and width==1440 and stage in {"failure","candidate"}) or (width==390 and stage=="candidate"):
+                            page.screenshot(path=str(images/f"window-{name}-{stage}-{width}.png"),full_page=True)
+                    page.get_by_role("button",name="Evidence & scope").click();assert page.locator('#scope-panel').is_visible()
+                    page.keyboard.press("Escape");assert page.locator('#scope-panel').is_hidden()
+                    page.locator('button.nav-item[data-stage="failure"]').focus()
+                    page.keyboard.press("ArrowRight" if width<=720 else "ArrowDown")
+                    assert page.locator('button.nav-item[data-stage="candidate"]').get_attribute("aria-selected")=="true"
+                    assert not errors,errors
+                    page.close()
         finally:
             browser.close()
     summary=dict(platform="Linux browser and process execution",viewports=3,cases=len(cases),stage_checks=len(checks),checks=checks,
+                 service_cases=len(window_cases),service_stage_checks=len(window_checks),service_checks=window_checks,
                  scope="Engineering QA screenshots only. No native QNX, public availability, recordings or submission media.")
     (images/"checks.json").write_text(json.dumps(summary,indent=2)+"\n")
-    print(json.dumps({key:value for key,value in summary.items() if key!="checks"}))
+    print(json.dumps({key:value for key,value in summary.items() if key not in {"checks","service_checks"}}))
 
 
 if __name__=="__main__":

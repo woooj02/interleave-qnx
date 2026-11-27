@@ -5,6 +5,7 @@ import json
 from .artifacts import reserve_empty_directory
 from .recovery import Window, assess, digest, identity, need, specifications
 from .recovery_cli import document
+from .review import web_safe, write_snapshot
 
 
 def _inputs(window):
@@ -65,10 +66,19 @@ def compare_windows(before_path, candidate_path, contract_path, output, referenc
         documents[name], raw_files[name+".json"], hashes[name+".json"] = value, raw, expected
     result = assess_pair(documents["before"], documents["candidate"], documents["contract"], documents.get("reference"))
     result["input_files_sha256"] = hashes
+    result["review_entry"] = "review/index.html"
     with reserve_empty_directory(output):
         for name, raw in raw_files.items():
             with (output/name).open("xb") as stream:
                 stream.write(raw)
-        (output/"recovery-comparison.json").write_text(json.dumps(result, indent=2)+"\n")
-    print(json.dumps({key:result[key] for key in ("status", "exit_code", "reason", "scope")}))
+        receipt=(json.dumps(result,indent=2)+"\n").encode()
+        evidence=dict(raw_files,**{"recovery-comparison.json":receipt})
+        evidence_hashes={name:hashlib.sha256(raw).hexdigest() for name,raw in evidence.items()}
+        data=dict(kind="recovery-window-review",schema_version=1,platform="supplied-observations",
+                  comparison=result,observations=documents,evidence_sha256=evidence_hashes,
+                  audit=dict(passed=True,artifacts_sha256=evidence_hashes,
+                             scope="Recomputed finite-window assessments and comparison checks. No schedule coverage, record-origin authentication or new target execution."))
+        write_snapshot(web_safe(data),evidence,output/"review","window_review.js")
+        (output/"recovery-comparison.json").write_bytes(receipt)
+    print(json.dumps({key:result[key] for key in ("status", "exit_code", "reason", "scope", "review_entry")}))
     return result["exit_code"]

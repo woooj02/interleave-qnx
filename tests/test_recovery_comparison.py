@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import re
 
 import pytest
 
@@ -82,7 +83,33 @@ def test_public_command_preserves_original_documents_and_prior_results(tmp_path,
     assert main(args)==0
     assert json.loads(capsys.readouterr().out)["status"]=="observed_repair"
     for name,path in paths.items():assert (output/(name+".json")).read_bytes()==path.read_bytes()
-    saved={p.name:p.read_bytes() for p in output.iterdir()}
+    html=(output/"review/index.html").read_text()
+    data=json.loads(re.search(r'id="review-data">(.*?)</script>',html,re.S)[1])
+    assert data["kind"]=="recovery-window-review" and data["platform"]=="supplied-observations"
+    assert data["comparison"]["status"]=="observed_repair"
+    assert (output/"review/evidence/before.json").read_bytes()==paths["before"].read_bytes()
+    saved={p.relative_to(output):p.read_bytes() for p in output.rglob('*') if p.is_file()}
     assert main(args)==2
-    assert saved=={p.name:p.read_bytes() for p in output.iterdir()}
+    assert saved=={p.relative_to(output):p.read_bytes() for p in output.rglob('*') if p.is_file()}
     assert main(["--target","unused",*args])==2
+
+
+def test_window_review_preserves_full_width_sequence_values(tmp_path):
+    from interleave.recovery_comparison import compare_windows
+    ceiling=(1<<64)-1
+    before,candidate=window([9,12]),window([12])
+    for data in (before,candidate):
+        for row in data["publisher"]["publications"]:
+            row["sequence"]+=ceiling-13
+        for row in data["consumer"]["deliveries"]:
+            row["sequence"]+=ceiling-13
+        data["publisher"]["sessions"][0]["watermark"]+=ceiling-13
+    paths=[]
+    for name,value in (("before",before),("candidate",candidate),("contract",policy())):
+        p=tmp_path/(name+".json");p.write_text(json.dumps(value));paths.append(p)
+    assert compare_windows(*paths,tmp_path/"result")==0
+    html=(tmp_path/"result/review/index.html").read_text()
+    value=json.loads(re.search(r'id="review-data">(.*?)</script>',html,re.S)[1])
+    assert value["observations"]["candidate"]["consumer"]["deliveries"][0]["sequence"]==str(ceiling-1)
+    original=json.loads((tmp_path/"result/review/evidence/candidate.json").read_text())
+    assert type(original["consumer"]["deliveries"][0]["sequence"]) is int

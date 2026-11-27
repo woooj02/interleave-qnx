@@ -96,6 +96,13 @@ finite service evidence, not bounded schedule coverage or new target execution.
 The unchanged [MQTT broker experiment](../examples/mqtt/README.md) exercises
 this public command after changing actual receiver behavior.
 
+Open `runs/service-repair/review/index.html` for the offline service view. It
+shows the original receiver observations, candidate data, declared policy and
+raw evidence. Its labels distinguish an observed repair, an unfixed candidate
+and incompatible inputs. It does not show search/replay controls or imply that
+two finite windows exhausted a scheduling domain. The original JSON bytes and
+uint64 sequence values are preserved alongside the view.
+
 ## Search and verify a repair with a declared policy
 
 After building the process examples using the repository's quickstart:
