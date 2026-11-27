@@ -168,8 +168,13 @@ def exercise(output):
         if code != expected:
             raise RuntimeError(f"Unexpected public contract verdict for {name}: {code}")
         outcomes[name] = json.loads((output / name / "recovery.json").read_text())["status"]
+    repair_code = interleave(["recovery-compare", str(output/"retained.json"), str(output/"fresh.json"),
+                             "--contract", str(output/"live-events-contract.json"), "--output", str(output/"repair")])
+    if repair_code != 0:
+        raise RuntimeError("The public finite-window comparison did not establish the observed receiver repair")
     summary = dict(provenance=source, observed_retained_versions=[old["sequence"], new["sequence"]],
                    observed_configured_event_versions=[filtered["sequence"]], outcomes=outcomes,
+                   repair_comparison="repair/recovery-comparison.json",
                    interpretation="The broker behaves as documented. Contract failures identify unsuitable application assumptions, not a Mosquitto defect. -R is a client choice that fits this finite fresh-event experiment, not a general exactly-once guarantee.")
     (output / "summary.json").write_text(json.dumps(summary, indent=2)+"\n")
     return summary

@@ -73,6 +73,29 @@ The result is `recovery.json`: 0 = clean in the supplied window, 1 = observed
 contract violation, 2 = incomplete, ambiguous or invalid. Use a fresh output
 directory. Input documents remain unchanged.
 
+## Check a repair in another service
+
+An application can emit these publisher and receiver records without adopting
+the gateway harness. Compare two completed windows under one contract:
+
+```sh
+interleave recovery-compare observations/before.json observations/candidate.json \
+  --contract contracts/live-events.json --output runs/service-repair
+```
+
+The command preserves the original documents and checks matching publisher
+traffic, source bindings and relevant session fences. A buffered-event cursor
+or an explicit isolation reference fixes its own logical boundary. Moving a
+fresh-event fence otherwise makes the comparison inconclusive. Use `--reference`
+for a contract that explicitly requires isolation.
+
+Exit 0 means a baseline violation followed by a clean **observed candidate
+window**; 1 means the candidate still violates the contract; 2 means incomplete,
+incompatible or ambiguous evidence, or a baseline without a failure. This is
+finite service evidence, not bounded schedule coverage or new target execution.
+The unchanged [MQTT broker experiment](../examples/mqtt/README.md) exercises
+this public command after changing actual receiver behavior.
+
 ## Search and verify a repair with a declared policy
 
 After building the process examples using the repository's quickstart:

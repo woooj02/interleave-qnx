@@ -48,6 +48,12 @@ def main(argv=None) -> int:
     recover.add_argument("--contract", type=Path, required=True)
     recover.add_argument("--output", type=Path, required=True)
     recover.add_argument("--reference", type=Path, help="Matched reference window for flows declared isolated")
+    recovery_pair = commands.add_parser("recovery-compare", help="Check an observed service repair under the same contract and publisher workload")
+    recovery_pair.add_argument("before", type=Path)
+    recovery_pair.add_argument("candidate", type=Path)
+    recovery_pair.add_argument("--contract", type=Path, required=True)
+    recovery_pair.add_argument("--reference", type=Path)
+    recovery_pair.add_argument("--output", type=Path, required=True)
     observe = commands.add_parser("recovery-export", help="Export a completed native gateway observation window for contract checks")
     observe.add_argument("report", type=Path)
     observe.add_argument("--trial", default="failure", help="failure, reduced, passing, or a search-trial number")
@@ -113,12 +119,15 @@ def main(argv=None) -> int:
     args.build_dir = requested_build or Path("build")
     backend = None
     try:
-        if args.command in {"recovery-check", "recovery-export", "recovery-campaign"}:
+        if args.command in {"recovery-check", "recovery-compare", "recovery-export", "recovery-campaign"}:
             if args.backend or args.target or args.remote_dir or args.runners or requested_build:
                 raise ValueError("Recovery observation commands analyze supplied records; omit build and target options")
             from .recovery_cli import check, export, campaign
             if args.command == "recovery-check":
                 return check(args.observations, args.contract, args.output, args.reference)
+            if args.command == "recovery-compare":
+                from .recovery_comparison import compare_windows
+                return compare_windows(args.before, args.candidate, args.contract, args.output, args.reference)
             if args.command == "recovery-export":
                 return export(args.report, args.trial, args.output)
             return campaign(args.report, args.contract, args.output, args.reference)
