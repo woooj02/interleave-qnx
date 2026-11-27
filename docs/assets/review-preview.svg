@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" role="img" aria-labelledby="title description">
+  <title id="title">Interleave: from a stale sample to a checked repair</title>
+  <desc id="description">Illustration of the recorded gateway example. Sample 9 is not after publisher boundary 11. Three processes appear healthy. The original failure replays 20 of 20 times; the repaired example completes its declared search through two forced switches.</desc>
+  <rect width="1120" height="640" rx="12" fill="#f3f4f6"/>
+  <path d="M12 0H190V640H12Q0 640 0 628V12Q0 0 12 0" fill="#111722"/>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <text x="22" y="48" font-size="25" font-weight="700" fill="#fff">interleave.</text>
+    <text x="22" y="76" font-size="10" letter-spacing="1.5" fill="#9aa6bd">RECOVERY WORKBENCH</text>
+    <rect x="14" y="127" width="162" height="48" rx="5" fill="#2744ef"/>
+    <g fill="#c7d0df" font-size="13">
+      <text x="28" y="157" fill="#fff">01  The failure</text>
+      <text x="28" y="211">02  Find the order</text>
+      <text x="28" y="265">03  Reduce the witness</text>
+      <text x="28" y="319">04  Reproduce it</text>
+      <text x="28" y="373">05  Verify the repair</text>
+      <text x="28" y="427">06  External benchmark</text>
+    </g>
+    <text x="22" y="604" font-size="10" fill="#9aa6bd">EXAMPLE REVIEW LAYOUT</text>
+    <text x="226" y="43" font-size="12" fill="#59667d">Workbench / The failure</text>
+    <path d="M190 66H1120" stroke="#dce1e8"/>
+    <text x="226" y="113" font-size="11" letter-spacing="1.4" fill="#2744ef">RECORDED GATEWAY CASE</text>
+    <g fill="#17202b" font-weight="700" font-size="37">
+      <text x="226" y="169">All processes alive.</text>
+      <text x="226" y="212">Old data delivered.</text>
+    </g>
+    <g fill="#647187" font-size="14">
+      <text x="226" y="254">A restart succeeded. The replacement served</text>
+      <text x="226" y="277">an old sample as fresh.</text>
+    </g>
+    <rect x="726" y="117" width="358" height="191" rx="8" fill="#2744ef"/>
+    <text x="750" y="150" fill="#c8d1ff" font-size="10" letter-spacing="1">THE CONTRACT THAT FAILED</text>
+    <text x="750" y="198" fill="#fff" font-size="27" font-weight="700">#9 is not after #11</text>
+    <g fill="#e2e7ff" font-size="13">
+      <text x="750" y="238">Accepted sample: #9</text>
+      <text x="750" y="262">Publisher's session boundary: #11</text>
+    </g>
+    <rect x="226" y="343" width="858" height="115" rx="7" fill="#fff" stroke="#dce1e8"/>
+    <path d="M510 343V458M797 343V458" stroke="#dce1e8"/>
+    <g fill="#647187" font-size="12">
+      <text x="248" y="370">Process health at acceptance</text>
+      <text x="533" y="370">Same failure reproduced</text>
+      <text x="820" y="370">Repaired example</text>
+    </g>
+    <g fill="#217959" font-size="30">
+      <text x="248" y="415">3 / 3 alive</text>
+      <text x="533" y="415">20 / 20</text>
+      <text x="820" y="415">Bounded clean</text>
+    </g>
+    <rect x="226" y="484" width="858" height="106" rx="7" fill="#fff" stroke="#dce1e8"/>
+    <text x="248" y="516" font-size="16" font-weight="700" fill="#17202b">Check the repair against the same declared scope.</text>
+    <g fill="#647187" font-size="13">
+      <text x="248" y="544">Gateway example: 45 repaired trials through k = 2.</text>
+      <text x="248" y="566">Coverage applies to declared checkpoints and restart placements.</text>
+    </g>
+  </g>
+</svg>

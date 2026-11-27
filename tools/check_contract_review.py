@@ -37,6 +37,8 @@ def check(output):
     (missing_receipt/"before/replay.json").unlink()  # Test-only copy; original measured evidence stays intact.
     write_contract_review(missing_receipt/"before/report.json",output/"repaired/candidate/report.json",missing_receipt/"review")
     cases["unreplayed"]=missing_receipt/"review/index.html"
+    quickstart=output/"quickstart"
+    assert main(["quickstart","--no-open","--output",str(quickstart)])==0
     sys.path.insert(0,str(ROOT/"examples/mqtt"))
     from recovery import exercise as mqtt_exercise
     from multi_recovery import exercise as multi_exercise
@@ -55,9 +57,24 @@ def check(output):
         window_cases[name]=folder/"review/index.html"
     checks=[]
     window_checks=[]
+    quickstart_checks=[]
     with sync_playwright() as p:
         browser=p.chromium.launch()
         try:
+            for width,height in ((1440,1000),(1024,900),(390,844)):
+                page=browser.new_page(viewport=dict(width=width,height=height),reduced_motion="reduce")
+                errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
+                page.goto((quickstart/"review/index.html").resolve().as_uri())
+                page.get_by_role("heading",level=1).wait_for()
+                assert "is not after" in page.locator('.fact-relation').inner_text()
+                for stage in ("failure","search","reduce","replay","repair","registry"):
+                    page.locator(f'button.nav-item[data-stage="{stage}"]').click()
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),f"Quickstart overflow: {stage}/{width}"
+                    quickstart_checks.append(dict(stage=stage,width=width,passed=True))
+                    if stage=="failure" and width in {1440,390}:
+                        page.screenshot(path=str(images/f"quickstart-{stage}-{width}.png"),full_page=True)
+                assert not errors,errors
+                page.close()
             for name,path in cases.items():
                 for width,height in ((1440,1000),(1024,900),(390,844)):
                     page=browser.new_page(viewport=dict(width=width,height=height),reduced_motion="reduce")
@@ -86,6 +103,8 @@ def check(output):
                                 assert "20/20" in page.locator('main').inner_text()
                         if stage=="failure" and name=="missing":
                             assert "required event" in page.get_by_role("heading",level=1).inner_text()
+                        if stage=="failure" and name=="repaired":
+                            assert "is not after" in page.locator('.fact-relation').inner_text()
                         if (name=="repaired" and width==1440 and stage in {"failure","repair"}) or (width==390 and stage==("failure" if name=="missing" else "repair")):
                             page.screenshot(path=str(images/f"{name}-{stage}-{width}.png"),full_page=True)
                         checks.append(dict(case=name,stage=stage,width=width,passed=True))
@@ -140,9 +159,10 @@ def check(output):
             browser.close()
     summary=dict(platform="Linux browser and process execution",viewports=3,cases=len(cases),stage_checks=len(checks),checks=checks,
                  service_cases=len(window_cases),service_stage_checks=len(window_checks),service_checks=window_checks,
+                 quickstart_stage_checks=len(quickstart_checks),quickstart_checks=quickstart_checks,
                  scope="Engineering QA screenshots only. No native QNX, public availability, recordings or submission media.")
     (images/"checks.json").write_text(json.dumps(summary,indent=2)+"\n")
-    print(json.dumps({key:value for key,value in summary.items() if key not in {"checks","service_checks"}}))
+    print(json.dumps({key:value for key,value in summary.items() if key not in {"checks","service_checks","quickstart_checks"}}))
 
 
 if __name__=="__main__":

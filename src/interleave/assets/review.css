@@ -169,4 +169,5 @@ footer{max-width:1470px;margin:12px auto 0;padding:19px 38px 27px;display:flex;j
 .contract-review .trace-wrap tr.selected{background:#e6ecff}.contract-review .grant-inspector{overflow-wrap:anywhere}
 .contract-review .card.pending .metric{color:var(--amber)}.contract-review .contract-explanation{font-size:14px;line-height:1.9}
 .contract-review .scope-toggle{min-width:44px;min-height:44px}.contract-review .trace-grant{min-width:36px;min-height:36px}
+.fact-relation{font:700 clamp(22px,2.3vw,38px)/1.35 var(--mono);margin:22px 0;overflow-wrap:anywhere}.fact-relation.compact{font-size:clamp(14px,1.6vw,20px)}.fact-number{white-space:nowrap}
 @media(max-width:720px){.contract-review .policy-grid{grid-template-columns:1fr;gap:12px}.contract-review .cards{grid-template-columns:1fr}.contract-review .card{display:block;border-right:0;border-bottom:1px solid var(--line);padding:16px}.contract-review .card:last-child{border-bottom:0}.contract-review .card .label{margin:0 0 8px;min-height:0}.contract-review .card .metric{font-size:25px;overflow-wrap:normal;word-break:normal}.contract-review .card p{margin-top:7px}}
