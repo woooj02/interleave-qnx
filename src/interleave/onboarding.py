@@ -63,12 +63,15 @@ def quickstart(output: Path, *, native=False, sdk_root=None, open_review=True):
                     owns_guest = False
                     raise ValueError("Another session started the guest; no existing guest was stopped")
                 environment["INTERLEAVE_SSH_CONFIG"] = str(ROOT / ".cache/qnx-native/ssh/config")
-                deadline = time.monotonic() + 90
+                # Boot and key exchange take longer under a low CPU quota. Use
+                # the transport's connection allowance rather than repeatedly
+                # aborting a healthy guest during its SSH handshake.
+                deadline = time.monotonic() + 180
                 while True:
                     try:
-                        ready = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2",
+                        ready = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                                                 "-F", environment["INTERLEAVE_SSH_CONFIG"], "--", "interleave-native", "true"],
-                                               stdout=log, stderr=log, timeout=3).returncode == 0
+                                               stdout=log, stderr=log, timeout=15).returncode == 0
                     except subprocess.TimeoutExpired:
                         ready = False
                     if ready:

@@ -48,3 +48,36 @@ def test_native_quickstart_cleans_up_only_its_guest_on_deployment_failure(tmp_pa
         quickstart(tmp_path / "native", native=True, open_review=False)
     stopped = [c for c in commands if len(c) > 2 and str(c[1]).endswith("qnx_vm.py") and c[2] == "stop"]
     assert len(stopped) == (0 if existing_guest else 1)
+
+
+@pytest.mark.parametrize("becomes_ready", [True, False])
+def test_native_quickstart_allows_slow_boot_but_bounds_unavailable_guest(tmp_path, monkeypatch, becomes_ready):
+    from interleave.onboarding import quickstart
+    commands = []
+    elapsed = 0.0
+    def sleep(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+    def external(command, **kwargs):
+        nonlocal elapsed
+        commands.append(command)
+        value = ""
+        code = 0
+        if any(str(v).endswith("qnx_vm.py") for v in command):
+            value = json.dumps(dict(status={"status": "not_running", "start": "started", "stop": "stopped"}[command[2]]))
+        elif command[0] == "ssh":
+            if not becomes_ready or elapsed < 100:
+                elapsed += kwargs["timeout"]
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        elif "deploy" in command:
+            code = 2  # Stop after proving that a slow but ready guest reaches deployment.
+        return subprocess.CompletedProcess(command, code, stdout=value)
+    monkeypatch.setattr("interleave.onboarding.subprocess.run", external)
+    monkeypatch.setattr("interleave.onboarding.time.monotonic", lambda: elapsed)
+    monkeypatch.setattr("interleave.onboarding.time.sleep", sleep)
+    with pytest.raises(ValueError):
+        quickstart(tmp_path / "native", native=True, open_review=False)
+    assert any("deploy" in c for c in commands) is becomes_ready
+    assert 100 <= elapsed < 200
+    stopped = [c for c in commands if len(c) > 2 and str(c[1]).endswith("qnx_vm.py") and c[2] == "stop"]
+    assert len(stopped) == 1
