@@ -2,9 +2,10 @@
 
 Check a QNX service repair against every ordering in a declared bounded search.
 
-A service can restart, pass its process-health checks, and still serve old data
-as fresh. Interleave keeps a failing order as a replayable regression test, then
-checks the repair against the same checkpoints and restart placements.
+On QNX 8, the faulty S-CORE rollback registry passed 1000 ordinary test runs.
+Interleave found its race on trial 5 by controlling the order at declared
+checkpoints, replayed it 20/20, and checked the upstream fix against every order
+in the same bounded search. A failing order becomes a replayable regression test.
 
 For an automotive integration engineer reviewing a restart fix, that means a
 repeatable regression gate: reproduce the original fault, then require the
@@ -35,15 +36,15 @@ lets you inspect the failure, reduction, replay and repair.*
 
 | QNX 8 case | Original failure | Replay | Repaired search |
 | --- | --- | --- | --- |
-| Gateway readiness/cursor race | Normal order passes; fails at k=1 | 20/20 | 45 trials, k=0–2 clean |
 | Pinned S-CORE rollback registry | Normal order passes; fails at k=1 | 20/20 | 22 trials, k=0–2 clean |
+| Gateway readiness/cursor race | Normal order passes; fails at k=1 | 20/20 | 45 trials, k=0–2 clean |
 | Connection-death notification | Normal order passes; fails at k=1 | 20/20 | 14 trials, k=0–2 clean |
 
 Gateway and registry were rechecked through the public native quickstart at
 runtime revision `34908af`; the connection case retains its historical receipt.
 Exact source pins are in the [verification matrix](docs/requirements.md).
-The gateway and connection cases are report-inspired examples; S-CORE reproduces
-a published component failure and repair with unchanged synchronization files.
+S-CORE reproduces a published component failure and repair with unchanged
+synchronization files; the gateway and connection cases are report-inspired examples.
 Current upstream `main` (`7536f81`) still carries those repaired files byte for byte.
 
 ## Does ordinary testing find these?
