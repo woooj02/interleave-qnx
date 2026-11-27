@@ -30,6 +30,12 @@ one forwarding segment; the consumer's internal instructions are not searched
 independently. Restart placement is a search choice and costs no preemptions.
 Switches away from workers that could continue consume the switch budget.
 
+The default completion order continues the running worker. QNX can instead
+hand a released mutex straight to a woken waiter, so an order that real QNX
+scheduling produces may need a forced switch here: the gateway race passes
+Interleave's normal order but appears in almost every ordinary QNX run
+([measurements](docs/stress-baseline.md)).
+
 Freshness means the correct publisher source and a sequence strictly above
 the publisher's captured watermark for that session. The ledger is independent
 of the gateway and gets the watermark from the publisher. Fixed variants must

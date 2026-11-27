@@ -44,6 +44,16 @@ runtime revision `34908af`; the connection case retains its historical receipt.
 Exact source pins are in the [verification matrix](docs/requirements.md).
 The gateway and connection cases are report-inspired examples; S-CORE reproduces
 a published component failure and repair with unchanged synchronization files.
+Current upstream `main` (`7536f81`) still carries those repaired files byte for byte.
+
+## Does ordinary testing find these?
+
+[Measured on QNX 8](docs/stress-baseline.md), it depends on the fault. The
+S-CORE registry fault never appeared in 1000 ordinary runs of the faulty build;
+Interleave found it on trial 5 and replayed it 20/20, using the same deployed
+binaries. The gateway race is the opposite: QNX's own scheduling exposed it in
+almost every ordinary run, so there Interleave adds a fixed witness and the
+bounded repair check, not discovery.
 
 ## Why QNX
 

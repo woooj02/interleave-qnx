@@ -63,13 +63,59 @@ controlled cohort uses the same deployed binaries through the public `deploy`,
 
 ## Results
 
-Pending.
+The two cases point in opposite directions. Each attempt is reported on its own;
+nothing is pooled across boots.
+
+**Component: ordinary scheduling never showed the fault; Interleave did.**
+
+| S-CORE rollback registry on QNX 8 | Result |
+| --- | --- |
+| Faulty, ordinary scheduling, 1000 runs | 0 failures, 0 execution errors |
+| Repaired, ordinary scheduling, 1000 runs (another boot) | 0 failures, 0 execution errors |
+| Faulty, Interleave (third boot) | normal order clean, failure on trial 5 at k=1, replay 20/20 |
+| Repaired, Interleave | clean through k=1 in 8 trials |
+
+All six deployed files (both test programs, the adapter runner and library,
+the upstream license and notice) have identical SHA-256 hashes in the three
+deployments. Ordinary runs include natural thread startup, while the adapter
+searches the phase after the first join, so the execution policies differ even
+though the bytes are the same. Current upstream `main` (`7536f81`, 26 Nov 2026)
+carries byte-identical `rollback_synchronization.{h,cpp}` and
+`transaction_log_rollback_executor.cpp` to the repaired revision checked here.
+
+**Gateway: ordinary QNX scheduling exposes the race in almost every run.**
+
+| Attempt (faulty build unless noted) | Runs | Stale | Harness errors | Status |
+| --- | --- | --- | --- | --- |
+| Attempt 3, positive control (first program version) | 100 | 96 | 4 | Stopped at 80 °C after this batch |
+| Attempt 3, ordinary (first program version) | 100 | 92 | 8 | Stopped at 80 °C |
+| 4, ordinary, attempt 1 | 300 | 286 | 14 | Stopped at 80 °C |
+| 4, ordinary, attempt 3 | 100 | 93 | 7 | Guest stopped answering after this batch |
+| 4, ordinary with busy loop | 100 | 100 | 0 | **Complete** |
+| 4, repaired | — | — | — | Three attempts stopped at the temperature limit before a batch finished |
+| 4, positive control | — | — | — | Guest stopped answering during the batch |
+
+Every faulty run that finished without a harness error delivered a stale
+sample. On QNX the woken forwarder gets the mutex as soon as activation releases
+it, so the gap between "ready" and "cursor installed" is reached without any
+forced switch. Interleave's default completion order (continue the running
+worker) does not model that hand-off, which is why its normal order passes and
+its search needs k=1. On this case Interleave adds a fixed witness, replay and
+the bounded repair check, not discovery. The excluded smoke check saw the
+repaired build deliver fresh data with no stale sample in 3 of 3 runs, and Linux
+runs saw 0 stale in 400; there is no completed repaired QNX cohort.
+
+**Harness defect, not fixed:** after a gateway is killed while waiting, QNX
+sometimes returns `EINVAL` from the shared mutex or condition variable (4–8% of
+runs), and twice the guest stopped answering. Giving the gateway its own
+condition variable did not remove it. These runs are counted as errors, never as
+clean or stale.
 
 ## What this does and doesn't show
 
 A count of zero failures in N ordinary runs is an observation on this guest and
 workload, not a probability for other machines. More vCPUs, other priorities or
-other load can change it (a 12-core Linux sanity run of the faulty gateway saw
-2 stale runs in 500). Interleave's claim is narrower: within the declared
+other load can change it: the same faulty gateway went stale in 2 of 500 runs on
+12 Linux cores with a polling build, but in almost every run on one QNX vCPU. Interleave's claim is narrower: within the declared
 checkpoints and switch bound it finds the order, replays it on demand, and
 checks the repair against every order in that scope.
