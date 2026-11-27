@@ -22,6 +22,7 @@ from interleave.process_backend import ssh_command
 
 from recovery import exercise as retained_experiment
 from event_recovery import exercise as event_experiment
+from multi_recovery import exercise as multi_experiment
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"tools"))
@@ -148,8 +149,9 @@ def exercise(output,target,binary):
     with QNXBroker(target,binary) as runtime:
         retained=retained_experiment(output/"retained",runtime=runtime)
         events=event_experiment(output/"events",runtime=runtime)
+        readers=multi_experiment(output/"readers",runtime=runtime)
     summary=dict(schema_version=1,platform="qnx",source=runtime.source,
-                 retained=retained,events=events,passed=True,
+                 retained=retained,events=events,readers=readers,passed=True,
                  scope="Actual native broker execution with finite contracts. No model, inferred native execution, new defect or bounded schedule claim.")
     (output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
     return summary

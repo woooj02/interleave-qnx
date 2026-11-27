@@ -115,6 +115,37 @@ CPU/temperature limits before compiling or starting a guest.
 Native execution of this new broker path is **under acceptance**. A cross-build
 receipt or successful Linux experiment alone must not be counted as QNX execution.
 
+## Diagnose different readers on one broker
+
+```sh
+python examples/mqtt/multi_recovery.py --output runs/mqtt-readers
+```
+
+Three readers run concurrently after the same broker restarts. The gauge needs
+the latest state, the event reader needs history after cursor 8, and an audit
+reader must preserve its original logical subscription. Every prepared case
+uses the same publisher records and completes its protocol checks.
+
+| Prepared receiver configuration | Gauge | Event reader | Audit reader |
+| --- | --- | --- | --- |
+| Reference: both durable subscriptions preserved | Valid latest state | History 9–12 | History 9–12 |
+| Reset event reader only | Valid latest state | Missing 9–11 | Unchanged history |
+| Also exercise a reset of the supposedly unaffected audit reader | Valid latest state | History 9–12 | Missing 9–11; changed logical subscription |
+| Repair: preserve both subscriptions | Valid latest state | History 9–12 | Unchanged history |
+
+The public checker must name exactly the affected reader in each faulty case.
+`repair-events-reset/review/index.html` and
+`repair-collateral-reset/review/index.html` compare the actual observations
+against the repair under the same three-flow contract and reference. This
+demonstrates why one successful connection test or one valid state reader cannot
+establish the event-history and isolation promises of other readers.
+
+These are intentionally prepared configuration cases following documented MQTT
+behavior. Their elapsed times are observations of this workload, not engineering
+time savings or a general detection rate. They do not test power loss or exhaust
+broker schedules. The native driver includes this workload, but native acceptance
+must be established separately from the Linux CI results.
+
 The expected behavior follows the official
 [subscriber options](https://mosquitto.org/man/mosquitto_sub-1.html) and
 [persistence configuration](https://mosquitto.org/man/mosquitto-conf-5.html).

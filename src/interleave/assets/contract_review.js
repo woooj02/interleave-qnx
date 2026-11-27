@@ -105,7 +105,7 @@ document.addEventListener('input',event => {if(event.target.id==='grant')chooseG
 document.addEventListener('keydown',event => {
  if(!scope.hidden){if(event.key==='Escape'){event.preventDefault();closeScope();}if(event.key==='Tab'){const nodes=[...scope.querySelectorAll('button,a')];if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes.at(-1).focus();}else if(!event.shiftKey&&document.activeElement===nodes.at(-1)){event.preventDefault();nodes[0].focus();}}return;}
  const tab=event.target.closest('.nav-item');
- if(tab&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();const current=STAGES.findIndex(([id])=>id===state.stage);const next=event.key==='Home'?0:event.key==='End'?STAGES.length-1:(current+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)+STAGES.length)%STAGES.length;select(STAGES[next][0]);document.getElementById(`tab-${state.stage}`).focus();}
+ if(tab&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();const current=STAGES.findIndex(([id])=>id===tab.dataset.stage);const next=event.key==='Home'?0:event.key==='End'?STAGES.length-1:(current+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)+STAGES.length)%STAGES.length;select(STAGES[next][0]);document.getElementById(`tab-${state.stage}`).focus();}
  if(event.target.id==='trace-wrap'&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();chooseGrant(state.grant+(event.key==='ArrowRight'?1:-1));}
 });
 window.addEventListener('hashchange',()=>select(location.hash.slice(1)));

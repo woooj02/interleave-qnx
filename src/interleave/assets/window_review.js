@@ -24,6 +24,13 @@ function findings(result) {
 function deliveries(window) {
  return `<div class="coverage-wrap"><table class="coverage"><thead><tr><th>Stream → receiver</th><th>Source</th><th>Session</th><th>Sequence</th><th>Observed value</th></tr></thead><tbody>${window.consumer.deliveries.map(row=>`<tr><td>${h(row.stream)} → ${h(row.consumer)}</td><td>${h(row.source_instance)}</td><td>${h(row.session)}</td><td>#${h(row.sequence)}</td><td>${h(JSON.stringify(row.value))}</td></tr>`).join('')}</tbody></table></div>`;
 }
+function flowResults(result) {
+ return `<div class="coverage-wrap"><table class="coverage"><thead><tr><th>Reader</th><th>Data meaning</th><th>Observed contract result</th></tr></thead><tbody>${POLICY.flows.map(row=>{
+  const matches=f=>f.stream===row.stream&&f.consumer===row.consumer;
+  const failed=result.violations.some(matches),unknown=result.uncertainties.some(f=>matches(f)||f.stream===undefined);
+  return `<tr><td>${h(row.stream)} → ${h(row.consumer)}</td><td>${h(row.semantics)}</td><td>${failed?'Violation':unknown?'Uncertain':'Clean in this window'}</td></tr>`;
+ }).join('')}</tbody></table></div>`;
+}
 function origin(window) {
  const p=window.provenance??{};
  return {recorded_system:p.system??'Not supplied',broker:p.broker??'Not supplied',broker_sha256:p.broker_sha256??'Not supplied',publisher_complete:window.publisher.complete,consumer_complete:window.consumer.complete,scope:p.scope??'Supplied finite observation window'};
@@ -32,13 +39,13 @@ function failure() {
  const bad=RESULT.before.status==='violation';
  return hero('01',bad?(labels[RESULT.before.violations[0]?.rule]??'The receiver violated its data contract.'):'The baseline does not establish a violation.','Publisher and receiver records decide the data requirement. Successful process or protocol checks alone do not decide freshness, event history or subscription continuity.')+
  `<div class="cards">${card('Baseline',bad?'Violation':RESULT.before.status==='clean'?'Clean':'Uncertain','Assessment of the original product promise.',bad?'bad':'pending')}${card('Received records',INPUTS.before.consumer.deliveries.length,'Observed deliveries, not scheduler grants.')}${card('Candidate',RESULT.status==='observed_repair'?'Passed':RESULT.status==='candidate_violation'?'Still failing':'Incomplete','Passing applies to one matched observation window.',RESULT.status==='observed_repair'?'good':'pending')}</div>`+
- panel('What failed','Specific findings are kept separate from uncertainties.',findings(RESULT.before))+panel('The baseline receiver history','Rows are delivery observations. Their order is not a complete operating-system trace.',deliveries(INPUTS.before))+panel('Recorded origin','Declared provenance and observer completeness; not machine authentication.',code(origin(INPUTS.before)))+links();
+ panel('Each reader has its own promise','One valid state reader cannot establish another reader’s event history or subscription continuity.',flowResults(RESULT.before))+panel('What failed','Specific findings are kept separate from uncertainties.',findings(RESULT.before))+panel('The baseline receiver history','Rows are delivery observations. Their order is not a complete operating-system trace.',deliveries(INPUTS.before))+panel('Recorded origin','Declared provenance and observer completeness; not machine authentication.',code(origin(INPUTS.before)))+links();
 }
 function candidate() {
  const passed=RESULT.status==='observed_repair';
  return hero('02',passed?'The candidate passes this observation window.':'This candidate has not established an observed repair.',reasons[RESULT.reason]??RESULT.reason)+
  `<div class="cards">${card('Candidate',passed?'Passed':RESULT.status==='candidate_violation'?'Still failing':'Incomplete','Finite candidate assessment under the original promise.',passed?'good':'pending')}${card('Publisher traffic',RESULT.matching_publisher_inputs?'Matches':'Changed','Source, sequence and payload records compared.',RESULT.matching_publisher_inputs?'good':'bad')}${card('Subscription context',RESULT.matching_session_context?'Matches':'Changed','A fixed cursor or explicit reference may define this boundary.',RESULT.matching_session_context?'good':'bad')}</div>`+
- panel('Candidate findings','Missing or ambiguous evidence cannot become a passing result.',findings(RESULT.candidate))+panel('The candidate receiver history','Compare actual deliveries with the baseline and the unchanged contract.',deliveries(INPUTS.candidate))+panel('What this result establishes','The result is deliberately limited.','<p class="contract-explanation">One observed baseline violation followed by a clean matched candidate window supports this observed repair. It does not establish every schedule, future delivery, fault causality or production deadlines. This page performs no new target execution.</p>')+links();
+ panel('Each candidate reader','Results include declared isolation relations, rather than only local delivery checks.',flowResults(RESULT.candidate))+panel('Candidate findings','Missing or ambiguous evidence cannot become a passing result.',findings(RESULT.candidate))+panel('The candidate receiver history','Compare actual deliveries with the baseline and the unchanged contract.',deliveries(INPUTS.candidate))+panel('What this result establishes','The result is deliberately limited.','<p class="contract-explanation">One observed baseline violation followed by a clean matched candidate window supports this observed repair. It does not establish every schedule, future delivery, fault causality or production deadlines. This page performs no new target execution.</p>')+links();
 }
 function policy() {
  return hero('03','Keep the product promise fixed.','The same contract is evaluated before and after the change. Changing traffic or moving an unreferenced fresh-event boundary makes the comparison inconclusive.')+
@@ -62,7 +69,8 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('keydown',event=>{
  if(!scope.hidden){if(event.key==='Escape'){event.preventDefault();closeScope();}if(event.key==='Tab'){const nodes=[...scope.querySelectorAll('button,a')];if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes.at(-1).focus();}else if(!event.shiftKey&&document.activeElement===nodes.at(-1)){event.preventDefault();nodes[0].focus();}}return;}
- if(event.target.closest('.nav-item')&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();const i=STAGES.findIndex(([id])=>id===stage),next=event.key==='Home'?0:event.key==='End'?2:(i+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)+3)%3;select(STAGES[next][0]);document.getElementById(`tab-${stage}`).focus();}
+ const tab=event.target.closest('.nav-item');
+ if(tab&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();const i=STAGES.findIndex(([id])=>id===tab.dataset.stage),next=event.key==='Home'?0:event.key==='End'?2:(i+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)+3)%3;select(STAGES[next][0]);document.getElementById(`tab-${stage}`).focus();}
 });
 window.addEventListener('hashchange',()=>select(location.hash.slice(1)));
 window.addEventListener('resize',()=>document.getElementById('stages').setAttribute('aria-orientation',innerWidth<=720?'horizontal':'vertical'));
