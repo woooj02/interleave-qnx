@@ -30,7 +30,14 @@ the repair and the freshness rule are the same.
 | Positive control | faulty, `--window-us 1000` | 100 | The checker must see stale delivery when the window is held open. If it doesn't, the experiment is invalid |
 | Ordinary, faulty | faulty | 1000 (10 × 100, seeds 1–10) | How often the race shows up on its own |
 | Ordinary, repaired | fixed | 1000 (seeds 1–10) | The repair delivers fresh data and no stale data |
-| Ordinary, faulty, busy | faulty + an equal-priority busy loop | 1000 (seeds 11–20) | Adds time-slice preemption pressure |
+| Ordinary, faulty, busy | faulty + an equal-priority busy loop | 100 (seed 11) | Adds time-slice preemption pressure |
+
+**Amendment, before any counted run:** two attempts stopped at the strict 80 °C
+limit with no completed batch, and an excluded 3-run smoke check per cohort
+showed the busy cohort takes about 8 s per run at the 5% quota, so it is cut
+from 1000 to 100 runs. The smoke check also saw 3 of 3 ordinary faulty runs go
+stale; that is why its counts are kept out of the results. All attempts remain
+under `runs/` with their thermal receipts.
 
 **Environment:** QNX 8.0 x86_64 under QEMU/KVM, one guest vCPU, the guest held
 to 5% of one host core, the strict temperature guard (start below 62 °C, stop at
