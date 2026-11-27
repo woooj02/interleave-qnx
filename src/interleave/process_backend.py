@@ -148,7 +148,10 @@ class ProcessBackend:
             command = [str(binary.resolve()), "--serve"]
         session = Service(command)
         try:
-            metadata = session.request("describe")["metadata"]
+            # Attestation hashes the executable before the first reply. A
+            # Debug binary on a CPU-limited guest can exceed a trial deadline;
+            # this startup allowance never changes the campaign's trial limit.
+            metadata = session.request("describe", timeout=120 if self.target else 30)["metadata"]
             if (metadata.get("platform") != self.platform or metadata.get("variant") != campaign.variant
                     or metadata.get("completion_policy") != self.completion_policy
                     or not re.fullmatch(r"[0-9a-f]{64}", metadata.get("runner_sha256", ""))

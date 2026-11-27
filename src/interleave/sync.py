@@ -104,7 +104,7 @@ class SyncBackend:
                         coordinator=hashlib.sha256((self.build_dir / "interleave-mutex-runner").read_bytes()).hexdigest(),
                         arguments=list(campaign.arguments), workers=campaign.workers, failure_exits=list(campaign.failure_exits))
         if key not in self.metadata:
-            meta = self.service.request("describe", configuration=self.configuration(campaign))["metadata"]
+            meta = self.service.request("describe", timeout=120, configuration=self.configuration(campaign))["metadata"]
             if (meta.get("system") != "QNX" or not meta.get("release", "").startswith("8.") or
                     meta.get("platform") != "qnx" or meta.get("control_transport") != "qnx-msgsend" or
                     meta.get("receive_handle_bytes") != 8 or meta.get("mutex_owner_offset") != 4 or

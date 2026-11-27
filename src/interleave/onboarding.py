@@ -38,7 +38,10 @@ def quickstart(output: Path, *, native=False, sdk_root=None, open_review=True):
     vm = [sys.executable, str(ROOT / "tools/qnx_vm.py")]
     sdk = ["--sdk-root", str(sdk_root.resolve())] if sdk_root else []
     with (output / "quickstart.log").open("x") as log:
-        def run(command, *, capture=False):
+        def run(command, *, stage, capture=False):
+            print(stage + "…", file=sys.stderr)
+            log.write("\n[quickstart] " + stage + "\n")
+            log.flush()
             result = subprocess.run(command, cwd=ROOT, env=environment,
                                     stdout=subprocess.PIPE if capture else log,
                                     stderr=log, text=True)
@@ -46,19 +49,18 @@ def quickstart(output: Path, *, native=False, sdk_root=None, open_review=True):
                 log.write(result.stdout)
                 log.flush()
             if result.returncode:
-                raise ValueError("Quickstart stopped; inspect quickstart.log in the selected output directory")
+                raise ValueError("Quickstart stopped at " + stage + "; inspect quickstart.log in the selected output directory")
             return json.loads(result.stdout) if capture else None
 
         try:
-            print("Preparing the QNX example…" if native else "Preparing the Linux example…", file=sys.stderr)
-            run([sys.executable, str(ROOT / "tools/fetch_dependencies.py")])
+            run([sys.executable, str(ROOT / "tools/fetch_dependencies.py")], stage="Verify pinned dependencies")
             if native:
                 # Never stop or replace a guest that this invocation did not start.
-                if run(vm + ["status"], capture=True)["status"] != "not_running":
+                if run(vm + ["status"], stage="Check project guest availability", capture=True)["status"] != "not_running":
                     raise ValueError("The project guest is already running; stop it before a fresh native quickstart")
-                run([sys.executable, str(ROOT / "tools/build_qnx.py"), *sdk])
+                run([sys.executable, str(ROOT / "tools/build_qnx.py"), *sdk], stage="Cross-build the QNX applications")
                 owns_guest = True  # Includes cleanup if launch succeeds but its final check fails.
-                started = run(vm + ["start", "--cpus", "1", *sdk], capture=True)
+                started = run(vm + ["start", "--cpus", "1", *sdk], stage="Start the private QNX guest", capture=True)
                 if started["status"] != "started":
                     owns_guest = False
                     raise ValueError("Another session started the guest; no existing guest was stopped")
@@ -81,21 +83,20 @@ def quickstart(output: Path, *, native=False, sdk_root=None, open_review=True):
                     time.sleep(.5)
                 release = run([sys.executable, "-m", "interleave", "--build-dir", "build-qnx",
                                "--target", "interleave-native", "--remote-dir", "/tmp/interleave",
-                               "deploy"], capture=True)["remote_dir"]
+                               "deploy"], stage="Deploy and verify application identities", capture=True)["remote_dir"]
                 mode = ["--target", "interleave-native", "--remote-dir", release]
             else:
-                run(["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Debug"])
-                run(["cmake", "--build", "build", "--parallel", "1"])
+                run(["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Debug"], stage="Configure the Linux applications")
+                run(["cmake", "--build", "build", "--parallel", "1"], stage="Build the Linux applications")
                 mode = ["--local"]
-            print("Finding the failure, replaying it, and checking the repair…", file=sys.stderr)
             run([sys.executable, str(ROOT / "tools/validate.py"), *mode,
-                 "--output", str(output / "acceptance")])
+                 "--output", str(output / "acceptance")], stage="Find failures, replay them, and check repairs")
             run([sys.executable, "-m", "interleave", "review", str(output / "acceptance"),
-                 "--output", str(output / "review")])
+                 "--output", str(output / "review")], stage="Create the offline review")
         finally:
             if owns_guest:
                 # qnx_vm uses the project's private QMP endpoint, never a process-name kill.
-                run(vm + ["stop"], capture=True)
+                run(vm + ["stop"], stage="Stop the private QNX guest", capture=True)
     review = output / "review/index.html"
     opened = bool(webbrowser.open(review.as_uri())) if open_review else False
     return dict(status="complete", platform="qnx" if native else "posix-process",
