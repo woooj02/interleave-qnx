@@ -119,6 +119,8 @@ def check(output):
                         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),f"Window overflow: {name}/{stage}/{width}"
                         if stage=="candidate":
                             assert ("passes this observation window" in page.get_by_role("heading",level=1).inner_text())==(name in {"repaired","multiple-readers"})
+                            if name not in {"repaired","multiple-readers"}:
+                                assert "This comparison has not established a repair." in page.locator('main').inner_text()
                         if stage=="failure" and name=="multiple-readers":
                             rows=page.locator('.panel').filter(has=page.get_by_role('heading',name='Each reader has its own promise')).locator('tbody tr')
                             assert rows.count()==3
