@@ -2,7 +2,7 @@
 const DATA = JSON.parse(document.getElementById('review-data').textContent);
 const h = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BEFORE = DATA.before, AFTER = DATA.candidate, REPLAY = DATA.replay;
-const TRACE = BEFORE.reduction.trial, FINDING = BEFORE.failure.violations[0];
+const TRACE = BEFORE.reduction.trial, FINDING = DATA.finding;
 const POLICY = BEFORE.recovery_context.contract;
 const FLOW = POLICY.flows.find(row => row.stream === FINDING.stream && row.consumer === FINDING.consumer);
 const STAGES = [['failure','The contract failure'],['search','Find the order'],['reduce','Reduce the witness'],['replay','Reproduce it'],['repair','Verify the repair']];

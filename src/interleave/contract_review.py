@@ -5,8 +5,18 @@ from pathlib import Path
 
 from .evidence import _Files
 from .recovery import need
-from .recovery_search import audit, check_header, compatible, matching_inputs
+from .recovery_search import audit, check_header, compatible, matching_inputs, predicate
 from .review import web_safe, write_snapshot
+
+
+def _reduced_finding(before):
+    original = before["failure"]["violations"][0]
+    # Reduction preserves the receiver/rule, not its incidental sample or fence.
+    # Explain the execution that the timeline actually displays.
+    reduced_findings = before["reduction"]["trial"]["recovery_assessment"]["violations"]
+    selected = next((row for row in reduced_findings if predicate(row) == original["rule"]), None)
+    need(selected is not None, "Reduced execution lacks the selected receiver/rule")
+    return dict(selected, contract_rule=selected["rule"], rule=predicate(selected))
 
 
 def write_contract_review(before_path: Path, candidate_path: Path, output: Path):
@@ -29,11 +39,13 @@ def write_contract_review(before_path: Path, candidate_path: Path, output: Path)
     compatible(before, candidate)
     matching_inputs(audits["before"],audits["candidate"])
     need(before.get("status") == "failure" and before.get("reduction"), "Contract walkthrough requires a discovered and reduced baseline failure")
+    finding = _reduced_finding(before)
     replay_raw = evidence.get("before/replay.json")
     replay = json.loads(replay_raw) if replay_raw else None
     confirmed = candidate["status"] == "clean_within_bounds"
     data = dict(schema_version=1, kind="contract-review", platform=before["platform"], before=before, candidate=candidate,
                 witness=json.loads(evidence["before/witness.json"]), replay=replay,
-                confirmed=confirmed, audit=dict(passed=True, cases=audits, scope="Matching recorded search, reduction and any colocated replay; no new target execution"),
+                finding=finding, finding_execution="reduced", confirmed=confirmed,
+                audit=dict(passed=True, cases=audits, scope="Matching recorded search, reduction and any colocated replay; no new target execution"),
                 evidence_sha256={name:hashlib.sha256(raw).hexdigest() for name,raw in evidence.items()})
     return write_snapshot(web_safe(data), evidence, output, "contract_review.js")

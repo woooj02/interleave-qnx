@@ -5,7 +5,8 @@ import re
 import shutil
 import pytest
 from interleave.cli import main
-from interleave.contract_review import write_contract_review
+from interleave.contract_review import _reduced_finding, write_contract_review
+from interleave.recovery_search import predicate
 from interleave.engine import Campaign
 from interleave.process_backend import ProcessBackend
 from interleave.recovery_search import context, replay, run
@@ -36,6 +37,8 @@ def test_contract_review_preserves_bytes_and_uses_actual_policy_and_replay(execu
     assert data["kind"]=="contract-review" and data["confirmed"] is True
     assert data["replay"]["reproduction_rate"]=="3/3"
     assert data["before"]["recovery_context"]["contract"]["flows"][0]["delivery"]=="at-most-once"
+    assert data["finding_execution"] == "reduced"
+    assert data["finding"]["sequence"] == data["before"]["reduction"]["trial"]["recovery_assessment"]["violations"][0]["sequence"]
     assert (out/"evidence/before/report.json").read_bytes()==before.read_bytes()
     assert "/* REVIEW_JS */" not in html and "cdn." not in html
     saved=(out/"index.html").read_bytes()
@@ -79,3 +82,19 @@ def test_an_interrupted_export_never_leaves_a_ready_entry_page(executions,tmp_pa
         write_contract_review(executions/"before/report.json",executions/"after/report.json",tmp_path/"out")
     assert not (tmp_path/"out/index.html").exists()
     assert (tmp_path/"out/evidence/before/report.json").is_file()
+
+
+def test_explanation_uses_reduced_sample_and_fence_for_the_same_receiver_rule():
+    original = dict(stream="samples", consumer="reader", rule="pre_fence_delivery", sequence=9,
+                    publisher_fence=dict(lower=11, upper=11))
+    selected = dict(original, sequence=10, publisher_fence=dict(lower=12, upper=12))
+    before = dict(failure=dict(violations=[dict(original, contract_rule=original["rule"], rule=predicate(original))]),
+                  reduction=dict(trial=dict(recovery_assessment=dict(violations=[
+                      dict(selected, consumer="another-reader"), dict(selected, rule="payload_changed"), selected]))))
+    finding = _reduced_finding(before)
+    assert finding["sequence"] == 10 and finding["publisher_fence"] == dict(lower=12, upper=12)
+    assert finding["consumer"] == "reader" and finding["contract_rule"] == "pre_fence_delivery"
+    assert before["failure"]["violations"][0]["sequence"] == 9
+    before["reduction"]["trial"]["recovery_assessment"]["violations"].pop()
+    with pytest.raises(ValueError, match="selected receiver/rule"):
+        _reduced_finding(before)
