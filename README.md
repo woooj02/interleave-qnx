@@ -6,6 +6,11 @@ A service can restart, pass its process-health checks, and still serve old data
 as fresh. Interleave keeps a failing order as a replayable regression test, then
 checks the repair against the same checkpoints and restart placements.
 
+For an automotive integration engineer reviewing a restart fix, that means a
+repeatable regression gate: reproduce the original fault, then require the
+candidate to complete the declared search. Process health alone cannot show
+that a sensor gateway has stopped forwarding pre-restart samples as fresh.
+
 ## Run it
 
 Requires Linux, Python 3.10+, CMake, a C++17 compiler and network access for pinned
@@ -34,10 +39,11 @@ lets you inspect the failure, reduction, replay and repair.*
 | Pinned S-CORE rollback registry | Normal order passes; fails at k=1 | 20/20 | 22 trials, k=0–2 clean |
 | Connection-death notification | Normal order passes; fails at k=1 | 20/20 | 14 trials, k=0–2 clean |
 
-These recorded native results retain their source pins in the
-[verification matrix](docs/requirements.md). The gateway and connection cases
-are report-inspired examples; S-CORE reproduces a published component failure
-and repair with unchanged upstream synchronization files.
+Gateway and registry were rechecked through the public native quickstart at
+runtime revision `34908af`; the connection case retains its historical receipt.
+Exact source pins are in the [verification matrix](docs/requirements.md).
+The gateway and connection cases are report-inspired examples; S-CORE reproduces
+a published component failure and repair with unchanged synchronization files.
 
 ## Why QNX
 

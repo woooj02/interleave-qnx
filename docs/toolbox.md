@@ -23,9 +23,13 @@ The build wrapper preserves an existing CMake build configuration. New builds
 use Release; select another explicitly with
 `python tools/build_qnx.py --build-type Debug`.
 
-The native one-command path remains under acceptance; the separately verified
-native cases and historical receipts retain their own source pins in the
-[requirements matrix](requirements.md).
+The public native command passed at runtime revision `34908af`: both required
+faults passed their normal-order gates, reproduced 20/20, and their repairs
+completed the declared searches. This used an explicitly selected Debug build,
+a cached build directory, QNX 8 x86_64 under QEMU/KVM and one guest vCPU. The
+5% host-core task quota and one cooling pause made the run take about 11 minutes.
+This is functional acceptance, not a default-Release timing measurement. Exact
+source pins and historical cases remain in the [requirements matrix](requirements.md).
 
 ## Bring an application
 
