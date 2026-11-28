@@ -120,6 +120,11 @@ The hand-off order reproduces the split above: the gateway race is the normal
 order, the registry race still needs a forced switch. In the failing trace the
 forwarder, woken when activation makes the session ready, runs before the
 cursor is installed. The policy's witness replayed 10/10 with Linux processes.
+Three guarded QNX attempts of these eight campaigns (27 Nov) stopped at the
+temperature limit: two during guest boot, one after it had rerun only the
+default-order gateway campaigns (faulty: trial 8 at k=1; repaired: clean
+through k=2 in 45 trials, as in the recorded acceptance). The hand-off order
+has not run on QNX.
 
 **Harness defect, not fixed:** after a gateway is killed while waiting, QNX
 sometimes returns `EINVAL` from the shared mutex or condition variable (4–8% of

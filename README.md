@@ -65,9 +65,11 @@ QNX message passing pauses and releases the workers locally on the target.
 Separate services and shared memory survive a process replacement, so a healthy
 replacement can be checked for correct recovery behavior.
 
-The result is **repair coverage within the declared scope**. The current
-[measured comparison](docs/scheduler-comparison.md) found random sampling faster
-at discovering these small faults. Interleave does not promise faster discovery.
+The result is **repair coverage within the declared scope**. The gain over
+ordinary runs comes from controlling the order at checkpoints. Among controlled
+policies, [random choices at the same checkpoints](docs/scheduler-comparison.md)
+found these small faults sooner than the bounded search; what the bounded
+search adds is a complete check of the repair within its bounds.
 
 <details>
 <summary><strong>More: native setup, application integration and methodology</strong></summary>
