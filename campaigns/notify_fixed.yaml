@@ -1,0 +1,5 @@
+schema_version: 1
+scenario: notify
+variant: fixed
+contract: notified-delivery
+bounds: {max_preemptions: 2, max_grants: 16, max_trials: 100, max_seconds: 300, trial_timeout: 10}

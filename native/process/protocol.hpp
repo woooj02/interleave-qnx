@@ -32,7 +32,8 @@ enum class Point : unsigned {
     None, OldActive, RequestBoundary, InstallSession, Ready, ActivationComplete,
     ForwardRead, FirstCommit, Capture, Captured, DuringHandshake,
     BeforeEntry, EntryObtained, RollbackComplete,
-    CoidArm, CoidReceive, CoidCleanup, CoidReconnect
+    CoidArm, CoidReceive, CoidCleanup, CoidReconnect,
+    NotifyWrite, NotifyRead, NotifyArm, NotifyWait
 };
 
 inline const char* point_name(Point point) {
@@ -54,6 +55,10 @@ inline const char* point_name(Point point) {
     case Point::CoidReceive: return "notification.before_receive";
     case Point::CoidCleanup: return "notification.before_cleanup";
     case Point::CoidReconnect: return "reconnector.before_replace";
+    case Point::NotifyWrite: return "imu_publisher.before_write";
+    case Point::NotifyRead: return "imu_reader.before_read";
+    case Point::NotifyArm: return "imu_reader.before_arm";
+    case Point::NotifyWait: return "imu_reader.before_wait";
     default: return "none";
     }
 }

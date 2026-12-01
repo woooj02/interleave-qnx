@@ -110,11 +110,14 @@ def deploy(build_dir: Path, target: str | None, remote_dir: str | None) -> dict:
         raise ValueError("Deployment requires a QNX x86_64 CMake build, not a host build")
     files = [build_dir / name for name in ("interleave-process-before", "interleave-process-after",
                                          "interleave-checkpoint-probe", "interleave-control-probe")]
-    optional = [build_dir / f"interleave-coid-{variant}" for variant in ("before", "after")]
-    if any(file.exists() for file in optional):
-        if not all(file.is_file() for file in optional):
-            raise ValueError("The optional coid profile needs both comparison binaries")
-        files += optional
+    optional = {}
+    for profile in ("coid", "notify"):
+        pair = [build_dir / f"interleave-{profile}-{variant}" for variant in ("before", "after")]
+        if any(file.exists() for file in pair):
+            if not all(file.is_file() for file in pair):
+                raise ValueError(f"The optional {profile} profile needs both comparison binaries")
+            files += pair
+            optional[profile] = pair
     digests = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in files}
     release = hashlib.sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()[:16]
     destination = remote_dir.rstrip("/") + "/release-" + release
@@ -142,9 +145,9 @@ def deploy(build_dir: Path, target: str | None, remote_dir: str | None) -> dict:
         for variant, name in (("faulty", "interleave-process-before"), ("fixed", "interleave-process-after")):
             if backend.fingerprint(Campaign("registry", variant)) != digests[name]:
                 raise ValueError("Deployed runner fingerprint differs from the local QNX build")
-        if optional[0] in files:
-            for variant, file in zip(("faulty", "fixed"), optional):
-                if backend.fingerprint(Campaign("coid", variant)) != digests[file.name]:
-                    raise ValueError("Deployed connection runner fingerprint differs from the QNX build")
+        for profile, pair in optional.items():
+            for variant, file in zip(("faulty", "fixed"), pair):
+                if backend.fingerprint(Campaign(profile, variant)) != digests[file.name]:
+                    raise ValueError(f"Deployed {profile} runner fingerprint differs from the QNX build")
     return {"status": "deployed_and_verified", "release": release, "remote_dir": destination,
             "files": digests, "platform": platform, "verification": "All deployed application runners attested QNX 8 and matched the local SHA256"}

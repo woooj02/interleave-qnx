@@ -75,6 +75,10 @@ The sensor-data cases cover ordering of mutex operations only. They do not
 check sample age, deadlines, clock or timestamp correctness after a restart,
 lock-free publication, or a real process restart.
 
+The resource-manager case uses one single-threaded manager, one reading and one
+reader. It does not cover multi-threaded managers, `select()`/`poll()`, blocking
+reads, unblock handling or timing.
+
 ## Measurements
 
 Linux runs are host evidence, not QNX execution. Native numbers are observations

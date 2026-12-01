@@ -7,6 +7,7 @@ from pathlib import Path
 import time
 
 from .engine import Campaign, checker_fingerprint, evaluate, explore, make_witness, reduce_failure
+from .process_backend import session_key
 from .evidence import _Files, _campaign, _integer, _require, _same, _trial
 from .report import write_report
 from .sampling import MASK, POLICY, placement_index, trial_seed
@@ -30,7 +31,7 @@ def _write(path, value):
 
 def _identity(backend, campaign):
     fingerprint = backend.fingerprint(campaign)
-    metadata = backend.metadata[("coid:" if campaign.scenario == "coid" else "") + campaign.variant]
+    metadata = backend.metadata[session_key(campaign)]
     return {"schema_version": 1, "platform": backend.platform, "scenario": campaign.scenario,
             "variant": campaign.variant, "completion_policy": backend.completion_policy,
             "source_manifest": metadata["source_manifest"], "runner_sha256": fingerprint,
@@ -187,7 +188,7 @@ def compare_schedulers(campaign, backend, output, *, repeats=24, budget=64, seed
     if backend.platform not in {"posix-process", "qnx"} or not getattr(backend, "supports_fault_search", False):
         raise ValueError("Scheduler comparisons require the real process backend")
     identity = _identity(backend, campaign)
-    if backend.metadata[("coid:" if campaign.scenario == "coid" else "") + campaign.variant].get("sampling_policy") != POLICY:
+    if backend.metadata[session_key(campaign)].get("sampling_policy") != POLICY:
         raise ValueError("Rebuild and deploy a runner supporting seeded eligible-actor sampling")
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)

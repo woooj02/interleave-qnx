@@ -8,6 +8,7 @@ constexpr unsigned HarnessApiVersion = 1;
 constexpr unsigned RegistryProfile = 1;
 constexpr unsigned GatewayProfile = 2;
 constexpr unsigned CoidProfile = 4;
+constexpr unsigned NotifyProfile = 8;  // QNX only: resource manager notification
 
 struct WorkerConfig {
     std::string role, memory;

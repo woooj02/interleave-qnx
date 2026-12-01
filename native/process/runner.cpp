@@ -88,7 +88,7 @@ class Trial {
     std::string executable_;
     const json request_;
     unsigned count_;
-    bool coid_;
+    bool coid_, notify_;
     std::uint64_t trial_;
     unsigned restarts_, restart_at_, bound_, depth_;
     Clock::time_point deadline_;
@@ -254,6 +254,8 @@ class Trial {
         Lock lock(memory_.state());
         auto& state = memory_.state();
         if (point == Point::CoidReceive) return state.coid_dead;
+        // A wait is enabled once a pulse was sent, or once no write can follow.
+        if (point == Point::NotifyWait) return state.notify_triggers > 0 || actors_[0].done;
         if (point == Point::CoidReconnect) return state.coid_armed && (!restarts_ || state.coid_dead);
         if (point == Point::InstallSession) return state.replied_session == actors_[actor].incarnation;
         if (point == Point::Capture) return state.requested_session == 2 || restarts_ == 0;
@@ -300,20 +302,38 @@ class Trial {
         throw std::runtime_error("connection_profile_requires_qnx");
 #endif
     }
+    void notify_result() {
+        Lock lock(memory_.state());
+        const auto& state = memory_.state();
+        static const char* outcomes[] = {"none", "read_first", "ready_on_arm", "pulse", "lost"};
+        require(state.notify_outcome < 5, "notify_outcome_invalid");
+        auto& data = result_["observations"];
+        data["publication"] = {{"sequence", state.notify_published_sequence}, {"value", state.notify_published_value}};
+        data["resource_manager"] = {{"writes", state.notify_writes}, {"empty_reads", state.notify_eagain_reads},
+            {"arm_requests", state.notify_arm_requests}, {"writes_before_arm", state.notify_arm_samples},
+            {"arm_reported_input", state.notify_arm_ready != 0}, {"pulses_triggered", state.notify_triggers},
+            {"unread_at_end", state.notify_unread != 0}};
+        data["reader"] = {{"outcome", outcomes[state.notify_outcome]}, {"pulse_received", state.notify_pulse_seen != 0},
+            {"sequence", state.notify_received_sequence}, {"value", state.notify_received_value}};
+    }
 public:
     Trial(std::string executable, json request, const Application& application)
         : application_(application), executable_(std::move(executable)), request_(std::move(request)),
           count_(request_.at("scenario") == "gateway" ? 3u : 2u), coid_(request_.at("scenario") == "coid"),
+          notify_(request_.at("scenario") == "notify"),
           trial_(request_.at("trial_id").get<std::uint64_t>()),
           restarts_(integer(request_.at("max_restarts"), 0, 1)), restart_at_(integer(request_.at("restart_at"), 0, 2)),
           bound_(integer(request_.at("bound"), 0, 2)), depth_(integer(request_.at("max_grants"), 1, 1000)),
           deadline_(Clock::now() + std::chrono::milliseconds(integer(request_.at("timeout_ms"), 100, 86400000))),
           memory_("/interleave-" + std::to_string(getpid()) + "-" + std::to_string(trial_), true) {
-        require(request_.at("scenario") == "gateway" || request_.at("scenario") == "registry" || coid_, "unsupported_scenario");
-        require(request_.at("contract") == (coid_ ? "live-connection" : count_ == 3 ? "fresh-only" : "rollback-complete"), "unsupported_contract");
+        require(request_.at("scenario") == "gateway" || request_.at("scenario") == "registry" || coid_ || notify_, "unsupported_scenario");
+        require(request_.at("contract") == (coid_ ? "live-connection" : notify_ ? "notified-delivery" :
+                count_ == 3 ? "fresh-only" : "rollback-complete"), "unsupported_contract");
 #ifndef __QNXNTO__
         require(!coid_, "connection_profile_requires_qnx");
+        require(!notify_, "notify_profile_requires_qnx");
 #endif
+        require(!notify_ || restarts_ == 0, "notify_cannot_restart");
         require(!coid_ || restart_at_ <= 1, "unsupported_connection_fault_placement");
         require(request_.at("scenario") != "registry" || restarts_ == 0, "registry_cannot_restart");
         require(trial_ > 0 && request_.at("trial_id").is_number_unsigned(), "invalid_trial_identity");
@@ -345,6 +365,10 @@ public:
             result_["observations"] = json::object();
             result_["consumer_execution"] = "separate coordinator queries the manager's kernel connection table and probes the server endpoint";
         }
+        if (notify_) {
+            result_["observations"] = json::object();
+            result_["consumer_execution"] = "separate QNX resource manager process serves read, write and ionotify; reader receives its registered pulse";
+        }
         if (sampler_) {
             result_["completion_policy"] = SamplingPolicy;
             result_["sampling_seed"] = request_["sampling_seed"];
@@ -365,6 +389,11 @@ public:
                 { Lock lock(memory_.state()); memory_.state().coid_old_pid = coid_old_pid_; }
                 result_["processes"]["initial_endpoint"] = coid_old_pid_;
                 result_["processes"]["connection_manager"] = spawn("coid-manager", {0, 1}, 1);
+            } else if (notify_) {
+                result_["processes"]["resource_manager"] = spawn("imu-resmgr", {}, 1);
+                { Lock lock(memory_.state()); while (!memory_.state().notify_ready) lock.wait(); }
+                result_["processes"]["publisher"] = spawn("imu-publisher", {0}, 1);
+                result_["processes"]["reader"] = spawn("imu-reader", {1}, 1);
             } else if (count_ == 3) {
                 result_["processes"]["consumer"] = spawn("consumer", {3}, 1);
                 result_["processes"]["publisher"] = spawn("publisher", {2}, 1);
@@ -444,7 +473,8 @@ public:
                     int status = reap(child.pid);
                     require(WIFEXITED(status) && WEXITSTATUS(status) == 0, "worker_failed");
                 }
-                if (count_ == 2 && !coid_) {
+                if (notify_) notify_result();
+                if (count_ == 2 && !coid_ && !notify_) {
                     Lock lock(memory_.state());
                     result_["observations"]["preparations"] = memory_.state().preparations;
                     result_["observations"]["remaining_active_logs"] = memory_.state().remaining_logs;
@@ -479,7 +509,7 @@ int interleave::process::run_application(int argc, char** argv, const Applicatio
         require(application.api_version == HarnessApiVersion && application.run_worker &&
                 application.name && application.name[0] && application.variant && application.source_manifest &&
                 (std::string(application.variant) == "faulty" || std::string(application.variant) == "fixed") &&
-                application.profiles > 0 && !(application.profiles & ~(RegistryProfile | GatewayProfile | CoidProfile)),
+                application.profiles > 0 && !(application.profiles & ~(RegistryProfile | GatewayProfile | CoidProfile | NotifyProfile)),
                 "invalid_application_descriptor");
         require(json::parse(application.source_manifest).is_object(), "invalid_application_provenance");
         if (argc > 1 && std::string(argv[1]) == "--worker") return worker(argc, argv, application);
@@ -523,7 +553,8 @@ int interleave::process::run_application(int argc, char** argv, const Applicatio
                             "runner_changed_during_session");
                     require((request.at("scenario") == "registry" && (application.profiles & RegistryProfile)) ||
                             (request.at("scenario") == "gateway" && (application.profiles & GatewayProfile)) ||
-                            (request.at("scenario") == "coid" && (application.profiles & CoidProfile)),
+                            (request.at("scenario") == "coid" && (application.profiles & CoidProfile)) ||
+                            (request.at("scenario") == "notify" && (application.profiles & NotifyProfile)),
                             "unsupported_application_profile");
                     Trial trial(executable, request, application);
                     response["trial"] = trial.run();

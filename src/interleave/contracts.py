@@ -70,6 +70,56 @@ def _connected(connection, endpoint):
             and not connection["flags"] & connection["dead_flag"])
 
 
+_OUTCOMES = {"read_first", "ready_on_arm", "pulse", "lost"}
+
+
+def _notify_violations(trial, data):
+    """A reader that armed for input must be told about input that is already waiting or arrives later."""
+    target = _object(trial.get("target"), "QNX target identity")
+    if (trial.get("platform") != "qnx" or trial.get("control_transport") != "qnx-msgsend"
+            or target.get("system") != "QNX" or type(target.get("release")) is not str
+            or not target["release"].startswith("8.")):
+        raise ValueError("Resource-manager notification evidence requires actual QNX 8 identity")
+    if trial.get("restarts") != 0 or trial.get("fault_decisions") != []:
+        raise ValueError("The notification profile has no fault injection")
+    published = _object(data.get("publication"), "Publisher record")
+    manager = _object(data.get("resource_manager"), "Resource manager record")
+    reader = _object(data.get("reader"), "Reader record")
+    sequence = _uint(published.get("sequence"), "Published sequence", 1)
+    if type(published.get("value")) is not int:
+        raise ValueError("Published value must be an integer")
+    counts = {name: _uint(manager.get(name), "Resource manager " + name) for name in
+              ("writes", "empty_reads", "arm_requests", "writes_before_arm", "pulses_triggered")}
+    flags = [manager.get("arm_reported_input"), manager.get("unread_at_end"), reader.get("pulse_received")]
+    if any(type(flag) is not bool for flag in flags):
+        raise ValueError("Notification flags must be boolean")
+    outcome = reader.get("outcome")
+    if outcome not in _OUTCOMES:
+        raise ValueError("Reader outcome is not a recorded notification outcome")
+    if counts["writes"] != 1 or counts["pulses_triggered"] > 1 or counts["arm_requests"] > 1:
+        raise ValueError("Resource manager counts differ from the single-write workload")
+    if reader["pulse_received"] != (outcome == "pulse") or (outcome == "pulse") != bool(counts["pulses_triggered"]):
+        raise ValueError("Pulse evidence differs between the manager and the reader")
+    if (outcome == "read_first") != (counts["arm_requests"] == 0):
+        raise ValueError("Arm evidence differs from the reader outcome")
+    if outcome == "ready_on_arm" and not manager["arm_reported_input"]:
+        raise ValueError("Reader saw ready input that the manager did not report")
+    for name, value in (("sequence", reader.get("sequence")), ("value", reader.get("value"))):
+        if type(value) is not int:
+            raise ValueError("Reader " + name + " must be an integer")
+    if outcome == "lost":
+        if manager["arm_reported_input"] or not manager["unread_at_end"]:
+            raise ValueError("Lost-notification evidence is inconsistent with the manager record")
+        detail = ("The reader armed for input after the reading was stored; the resource manager reported "
+                  "nothing ready and sent no pulse" if counts["writes_before_arm"] else
+                  "The reading arrived after the reader armed for input, but the resource manager sent no pulse")
+        return [{"rule": "notified_delivery", "detail": detail + ", so the reader would wait indefinitely",
+                 "writes_before_arm": counts["writes_before_arm"], "pulses_triggered": 0}]
+    if (reader["sequence"], reader["value"]) != (sequence, published["value"]):
+        return [{"rule": "payload_identity", "detail": "Reader bytes differ from the published reading"}]
+    return []
+
+
 def _coid_violations(trial, data):
     target = _object(trial.get("target"), "QNX target identity")
     if (trial.get("platform") != "qnx" or trial.get("control_transport") != "qnx-msgsend"
@@ -157,11 +207,13 @@ def violations(trial: dict) -> list[dict]:
         raise ValueError("Trial status must identify its execution outcome")
     if trial["status"] != "complete":
         return []  # A partial execution is not evidence of a clean result.
-    if trial.get("scenario") not in {"gateway", "registry", "coid"}:
+    if trial.get("scenario") not in {"gateway", "registry", "coid", "notify"}:
         raise ValueError("Unsupported contract scenario")
     data = _object(trial.get("observations"), "Contract observations")
     if trial["scenario"] == "coid":
         return _coid_violations(trial, data)
+    if trial["scenario"] == "notify":
+        return _notify_violations(trial, data)
     if trial["scenario"] == "registry":
         preparations = _uint(data.get("preparations"), "Registry preparation count")
         remaining = _uint(data.get("remaining_active_logs"), "Registry active-log count")

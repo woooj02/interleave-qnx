@@ -27,6 +27,13 @@ struct SharedState {
     unsigned coid_old_ready, coid_new_ready, coid_armed, coid_dead, coid_reconnected;
     unsigned coid_pulse_seen, coid_after_reconnect, coid_detach_attempted;
     int coid_pulse_code, coid_pulse_value, coid_pulse_query, coid_detach_return, coid_detach_errno;
+    // Resource-manager notification case. The manager writes its own counters;
+    // the reader writes its outcome. The coordinator reads both after the trial.
+    unsigned notify_ready, notify_writes, notify_eagain_reads, notify_arm_requests;
+    unsigned notify_arm_samples, notify_arm_ready, notify_triggers, notify_unread;
+    unsigned notify_outcome, notify_pulse_seen;
+    std::uint64_t notify_published_sequence, notify_received_sequence;
+    std::int64_t notify_published_value, notify_received_value;
 };
 
 class Lock {

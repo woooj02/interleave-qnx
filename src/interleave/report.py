@@ -29,7 +29,11 @@ def write_report(directory: Path, report: dict) -> None:
                             f"Sequence {issue['sequence']} ≤ publisher watermark {issue['watermark']}.</p>")
                     break
         names = {"gateway": ["activation", "forwarder", "publisher"], "registry": ["proxy 0", "proxy 1"],
-                 "coid": ["death notification", "reconnector"]}[report["scenario"]]
+                 "coid": ["death notification", "reconnector"],
+                 "notify": ["IMU publisher", "IMU reader"]}[report["scenario"]]
+        if report["scenario"] == "notify" and failure and any(v["rule"] == "notified_delivery" for v in failure["violations"]):
+            harm = ("<p class='harm'>The reading was already stored when the reader armed ionotify. The resource manager "
+                    "reported nothing ready and sent no pulse, so a blocking reader would wait indefinitely.</p>")
         if report["scenario"] == "coid":
             harm = ("<p class='harm'>The replacement server still answers an independent probe, but the client's kernel connection is gone.</p>"
                     if failure and any(v["rule"] == "live_connection" for v in failure["violations"]) else "")

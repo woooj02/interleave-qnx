@@ -25,16 +25,17 @@ class Campaign:
     contract: str | None = None
 
     def __post_init__(self):
-        if self.scenario not in {"gateway", "registry", "coid"} or self.variant not in {"faulty", "fixed"}:
+        if self.scenario not in {"gateway", "registry", "coid", "notify"} or self.variant not in {"faulty", "fixed"}:
             raise ValueError("Unsupported scenario or variant")
-        default_contract = {"gateway": "fresh-only", "registry": "rollback-complete", "coid": "live-connection"}[self.scenario]
+        default_contract = {"gateway": "fresh-only", "registry": "rollback-complete", "coid": "live-connection",
+                            "notify": "notified-delivery"}[self.scenario]
         if self.contract is None:
             object.__setattr__(self, "contract", default_contract)
         elif self.contract != default_contract:
             raise ValueError("Unsupported scenario contract")
         if self.max_restarts is None:
             object.__setattr__(self, "max_restarts", int(self.scenario in {"gateway", "coid"}))
-        if type(self.max_restarts) is not int or self.max_restarts not in {0, 1} or (self.scenario == "registry" and self.max_restarts):
+        if type(self.max_restarts) is not int or self.max_restarts not in {0, 1} or (self.scenario in {"registry", "notify"} and self.max_restarts):
             raise ValueError("Unsupported restart count")
         if self.restart_placements is not None:
             if (self.scenario not in {"gateway", "coid"} or not self.max_restarts or
@@ -86,8 +87,8 @@ class LocalBackend:
         self.build_dir = Path(build_dir)
 
     def binary(self, campaign: Campaign) -> Path:
-        if campaign.scenario == "coid":
-            raise ValueError("The coid profile requires actual QNX kernel execution")
+        if campaign.scenario in {"coid", "notify"}:
+            raise ValueError(f"The {campaign.scenario} profile requires actual QNX kernel execution")
         variant = "before" if campaign.variant == "faulty" else "after"
         binary = self.build_dir / f"interleave-trial-{variant}"
         if not binary.is_file():

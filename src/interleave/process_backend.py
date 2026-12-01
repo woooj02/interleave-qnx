@@ -88,6 +88,12 @@ class Service:
 DEFAULT_POLICY = "continue_enabled_else_lowest_v1"
 # Opt-in: a runner that the previous grant made runnable runs next at no switch cost (QNX mutex hand-off).
 HANDOFF_POLICY = "qnx_wake_handoff_v1"
+# Profiles whose behavior depends on QNX kernel services; each has its own runner pair.
+QNX_ONLY = frozenset({"coid", "notify"})
+
+
+def session_key(campaign: Campaign) -> str:
+    return (campaign.scenario + ":" if campaign.scenario in QNX_ONLY else "") + campaign.variant
 
 
 class ProcessBackend:
@@ -133,16 +139,16 @@ class ProcessBackend:
         self.sessions.clear()
 
     def binary(self, campaign: Campaign) -> Path:
-        if campaign.scenario == "coid" and not self.target:
-            raise ValueError("The coid profile requires actual QNX kernel execution")
+        if campaign.scenario in QNX_ONLY and not self.target:
+            raise ValueError(f"The {campaign.scenario} profile requires actual QNX kernel execution")
         if self.runner_names:
             return self.build_dir / self.runner_names[campaign.variant == "fixed"]
         suffix = "before" if campaign.variant == "faulty" else "after"
-        component = "coid" if campaign.scenario == "coid" else "process"
+        component = campaign.scenario if campaign.scenario in QNX_ONLY else "process"
         return self.build_dir / f"interleave-{component}-{suffix}"
 
     def session(self, campaign: Campaign) -> Service:
-        key = ("coid:" if campaign.scenario == "coid" else "") + campaign.variant
+        key = session_key(campaign)
         if key in self.sessions:
             self._profile(campaign, self.metadata[key])
             return self.sessions[key]
@@ -184,13 +190,13 @@ class ProcessBackend:
 
     @staticmethod
     def _profile(campaign, metadata):
-        profile = {"registry": 1, "gateway": 2, "coid": 4}[campaign.scenario]
+        profile = {"registry": 1, "gateway": 2, "coid": 4, "notify": 8}[campaign.scenario]
         if type(metadata.get("profiles")) is not int or not metadata["profiles"] & profile:
             raise ValueError("Target application does not support the requested contract profile")
 
     def fingerprint(self, campaign: Campaign) -> str:
         self.session(campaign)
-        key = ("coid:" if campaign.scenario == "coid" else "") + campaign.variant
+        key = session_key(campaign)
         return self.metadata[key]["runner_sha256"]
 
     def fault_choices(self, campaign: Campaign) -> tuple[int, ...]:
@@ -211,7 +217,7 @@ class ProcessBackend:
         if sampling_seed is not None and (type(sampling_seed) is not int or not 0 <= sampling_seed <= MASK or constraints):
             raise ValueError("Sampling requires a uint64 seed and no explicit constraints")
         session = self.session(campaign)
-        key = ("coid:" if campaign.scenario == "coid" else "") + campaign.variant
+        key = session_key(campaign)
         metadata = self.metadata[key]
         if sampling_seed is not None and metadata.get("sampling_policy") != POLICY:
             raise ValueError("Target runner lacks the required sampling policy; rebuild and deploy it")
