@@ -1,0 +1,15 @@
+# Ordinary multi-threaded sensor-data tests. They do not include or link Interleave.
+# Each builds twice: -before (faulty) and -after (repaired, FIXED_REVISION).
+cmake_minimum_required(VERSION 3.16)
+project(sensor_data_tests LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Threads REQUIRED)
+foreach(test replay torn fusion)
+  foreach(side before after)
+    add_executable(sensor-${test}-${side} ${test}.cpp)
+    target_link_libraries(sensor-${test}-${side} PRIVATE Threads::Threads)
+    if(side STREQUAL "after")
+      target_compile_definitions(sensor-${test}-${side} PRIVATE FIXED_REVISION=1)
+    endif()
+  endforeach()
+endforeach()

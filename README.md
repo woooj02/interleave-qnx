@@ -39,12 +39,17 @@ lets you inspect the failure, reduction, replay and repair.*
 | Pinned S-CORE rollback registry | Normal order passes; fails at k=1 | 20/20 | 22 trials, k=0–2 clean |
 | Gateway readiness/cursor race | Normal order passes; fails at k=1 | 20/20 | 45 trials, k=0–2 clean |
 | Connection-death notification | Normal order passes; fails at k=1 | 20/20 | 14 trials, k=0–2 clean |
+| [Sensor: old sample replayed after restart](docs/sensor-cases.md) | 0/1000 ordinary; fails on trial 17, k=1 | 20/20 | 30 trials, k=0–2 clean |
+| [Sensor: torn IMU sample](docs/sensor-cases.md) | 0/1000 ordinary; fails on trial 6, k=1 | 20/20 | 12 trials, k=0–2 clean |
+| [Sensor: fusion pairs frames from different moments](docs/sensor-cases.md) | 0/1000 ordinary; fails on trial 5, k=1 | 20/20 | 12 trials, k=0–2 clean |
 
 Gateway and registry were rechecked through the public native quickstart at
 runtime revision `34908af`; the connection case retains its historical receipt.
 Exact source pins are in the [verification matrix](docs/requirements.md).
 S-CORE reproduces a published component failure and repair with unchanged
 synchronization files; the gateway and connection cases are report-inspired examples.
+The three sensor cases are owned, ordinary `std::mutex` tests with no Interleave
+code, run through the [QNX synchronization adapter](docs/synchronization-adapter.md).
 Current upstream `main` (`7536f81`) still carries those repaired files byte for byte.
 
 ## Does ordinary testing find these?

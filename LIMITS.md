@@ -71,6 +71,10 @@ verified mutex acquisition is inconclusive. Kernel mutex waits and a native
 EDEADLK rejection are distinct outcomes. Replay identity covers the three
 executables and declared inputs, not every dynamically loaded dependency.
 
+The sensor-data cases cover ordering of mutex operations only. They do not
+check sample age, deadlines, clock or timestamp correctness after a restart,
+lock-free publication, or a real process restart.
+
 ## Measurements
 
 Linux runs are host evidence, not QNX execution. Native numbers are observations
