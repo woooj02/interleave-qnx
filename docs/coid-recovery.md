@@ -105,6 +105,10 @@ passed; the first failure occurred at k=1 on trial 4, replayed 20/20, and the
 repair completed 14 trials through k=2. Reduction removed three ordering
 constraints (4 to 1), while all four executed grants and one restart remained.
 The no-restart, invalid-manifest recovery and coordinator-loss checks passed.
+A rerun on the current runner (`ba126d7`, which adds the resource-manager case)
+gave the same figures: first failure at k=1 on trial 4, a one-constraint
+witness, replay 20/20, 14 repaired trials through k=2, and passing comparison
+and audit.
 These results describe this declared profile, not arbitrary application orders.
 
 ## Engineering map

@@ -45,8 +45,8 @@ lets you inspect the failure, reduction, replay and repair.*
 | [Resource manager: ionotify pulse lost](docs/resource-manager-case.md) | Normal order passes; fails on trial 5, k=1 | 20/20 | 8 trials, k=0–2 clean |
 
 Gateway and registry were rechecked through the public native quickstart at
-runtime revision `34908af`, and again on the runner that adds the resource-manager
-case; the connection case retains its historical receipt.
+runtime revision `34908af`. Gateway, registry and the connection case were all
+rechecked on the current runner (`ba126d7`), which adds the resource-manager case.
 Exact source pins are in the [verification matrix](docs/requirements.md).
 S-CORE reproduces a published component failure and repair with unchanged
 synchronization files; the gateway and connection cases are report-inspired examples.
