@@ -112,6 +112,7 @@ search adds is a complete check of the repair within its bounds.
 <summary><strong>More: native setup, application integration and methodology</strong></summary>
 
 - [Run the one-command QNX quickstart and integrate your own code](docs/toolbox.md).
+- [Codelab: reproduce a race every time with QNX message passing](docs/codelab-message-passing-order.md).
 - [Recovery contracts and ordinary service observations](docs/recovery-contracts.md).
 - [Execution limits and result meanings](LIMITS.md).
 - [Engineering guide](docs/engineering-guide.md) and [frozen requirements](docs/requirements.md).
