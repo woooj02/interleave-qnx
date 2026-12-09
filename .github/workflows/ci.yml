@@ -86,3 +86,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+  readme-quickstart:
+    # Follows README "Run it" word for word on a clean runner, with the oldest supported Python.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.10'
+      - name: Run the README quickstart
+        run: |
+          python3 -m venv .venv && . .venv/bin/activate
+          python -m pip install -e .
+          interleave quickstart --no-open --output runs/first-run
+          test -n "$(ls runs/first-run)"
+          ls -R runs/first-run | head -40
