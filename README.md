@@ -32,6 +32,34 @@ processes**; the review labels its platform.
 *Example review layout. The generated page shows the recorded execution and
 lets you inspect the failure, reduction, replay and repair.*
 
+### Run on QNX 8.0
+
+| | |
+| --- | --- |
+| QNX version | QNX SDP 8.0 (free [QNX Everywhere](https://www.qnx.com/getqnx) licence); target reports `QNX 8.0.0` |
+| Target | QNX 8.0.0 x86_64 under QEMU/KVM, one vCPU (`com.qnx.qnx800.quickstart.qemu` image) |
+| Toolchain | SDK `q++` with the `gcc_ntox86_64` variant (GCC 12.2.0), C++17, CMake toolchain [`cmake/qnx-x86_64.cmake`](cmake/qnx-x86_64.cmake) |
+
+With the SDK installed ([setup guide](docs/engineering-guide.md#qnx-8-target-setup)):
+
+```sh
+interleave quickstart --native --output runs/first-qnx
+```
+
+This cross-builds the runners, boots a private QEMU guest, deploys and
+fingerprints the binaries, runs the search, replay and repair checks on QNX and
+stops the guest. Details and per-case commands: [toolbox](docs/toolbox.md).
+
+### Where QNX is used
+
+| What | Where |
+| --- | --- |
+| Workers block at checkpoints in `MsgSend`; the coordinator grants each step with `MsgReceive`/`MsgReply` on its own channel | [`native/process/protocol.hpp`](native/process/protocol.hpp) (`Server`, `Client`), [`native/qnx/checkpoint.c`](native/qnx/checkpoint.c) |
+| Unmodified `pthread`/`std::mutex` programs controlled through a preload that turns each lock into a `MsgSend` checkpoint | [`native/mutex/hook.c`](native/mutex/hook.c), [`native/mutex/runner.cpp`](native/mutex/runner.cpp) |
+| Connection death: `_NTO_CHF_COID_DISCONNECT`, `_PULSE_CODE_COIDDEATH`, kernel connection table read with `ConnectServerInfo` | [`native/process/coid_application.cpp`](native/process/coid_application.cpp), [`native/process/coid_observer.hpp`](native/process/coid_observer.hpp) |
+| Resource manager (`resmgr_attach`, `iofunc`, `io_notify`) with `ionotify` and a registered pulse | [`native/process/notify_application.cpp`](native/process/notify_application.cpp) |
+| Recorded QNX results: guest identity, deployed binary hashes, per-case outcomes | [`docs/requirements.md`](docs/requirements.md) (verification matrix), [`docs/*-validation.json`](docs/) |
+
 ## Verified QNX cases
 
 | QNX 8 case | Original failure | Replay | Repaired search |
