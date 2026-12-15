@@ -87,7 +87,7 @@ jobs:
           retention-days: 1
 
   readme-quickstart:
-    # Follows README "Run it" word for word on a clean runner, with the oldest supported Python.
+    # Follows the README "Try it" Linux steps word for word on a clean runner, with the oldest supported Python.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
