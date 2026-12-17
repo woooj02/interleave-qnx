@@ -90,6 +90,7 @@ deadlines. Details: [LIMITS.md](LIMITS.md).
 
 - [Tutorial: make a race happen every time with QNX message passing](docs/codelab-message-passing-order.md)
 - [Use Interleave on your own code](docs/toolbox.md)
+- [Glossary: the terms in plain English](docs/glossary.md)
 - [Engineering guide](docs/engineering-guide.md)
 
 MIT licensed. Third-party code keeps its own license.
